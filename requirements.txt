@@ -1,0 +1,33 @@
+#############################
+# Web Framework & Deployment
+#############################
+flask==3.1.1                   # Web framework
+gunicorn==23.0.0               # Production WSGI HTTP server for Flask apps
+
+##########################
+# Google Cloud SDKs
+##########################
+google-cloud-secret-manager==2.23.0 # Secret Manager client library
+google-cloud-logging==3.10.0        # Cloud Logging client library
+
+##################
+# Utilities
+##################
+pytz==2025.2                  # Timezone definitions for Python
+python-dotenv==1.1.1
+
+##########################
+# Database & ORM
+##########################
+flask-sqlalchemy==3.1.1       # SQLAlchemy integration for Flask
+psycopg2-binary==2.9.10        # PostgreSQL client library (used with SQLAlchemy)
+
+##################
+# Security
+##################
+cryptography==44.0.3          # Cryptographic recipes and primitives
+
+#############################
+# AI & LLM Integrations
+#############################
+langchain-google-vertexai==2.0.23
