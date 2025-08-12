@@ -20,4 +20,11 @@ bp = Blueprint('web', __name__)
 # Main route: Chatbot
 @bp.route('/')
 def menu():
-    return "Hola Mundo"# render_template('index.html')
+    orchestrator = current_app.orchestrator
+    print(f"orchestrator {orchestrator}")
+
+    # Crear nueva sesión si es necesario
+    if 'uuid' not in session or not orchestrator.user_session_exists(session['uuid']):
+        session['uuid'] = orchestrator.user_session_create()
+
+    return render_template('index.html')

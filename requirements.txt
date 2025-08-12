@@ -30,4 +30,4 @@ cryptography==44.0.3          # Cryptographic recipes and primitives
 #############################
 # AI & LLM Integrations
 #############################
-langchain-google-vertexai==2.0.23
+langchain-google-vertexai==2.0.28
