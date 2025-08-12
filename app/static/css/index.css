@@ -1,35 +1,40 @@
 :root {
-    --primary-color: #007bff;
-    --primary-dark: #0056b3;
-    --primary-light: #cce5ff;
+    --primary-color: #0246b8; /* azul */
+    --primary-dark: #023894; /* azul más oscuro */
+    --primary-light: #7ea0ad; /* gris azulado */
+
     --text-color: #212529;
     --text-light: #6c757d;
+
     --bg-color: #ffffff;
     --bg-secondary: #f8f9fa;
+
     --ai-message-bg: #f1f3f5;
-    --user-message-bg: #007bff;
+    --user-message-bg: #0246b8;
     --user-message-text: #ffffff;
+
     --border-radius: 12px;
     --box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
 }
 
 .dark-mode {
-  --primary-color: #0d6efd;
-  --primary-dark: #084298;
-  --primary-light: #3b8bff;
+    --primary-color: #d6db66; /* amarillo verdoso */
+    --primary-dark: #b0b94f; /* tono más oscuro */
+    --primary-light: #e4e88f; /* tono más claro */
 
-  --text-color: #f8f9fa;
-  --text-light: #adb5bd;
+    --text-color: #f8f9fa;
+    --text-light: #adb5bd;
 
-  --bg-color: #121212;
-  --bg-secondary: #1e1e1e;
+    --bg-color: #121212;
+    --bg-secondary: #1e1e1e;
 
-  --ai-message-bg: #2a2a2a;
-  --user-message-bg: #0d6efd;
-  --user-message-text: #ffffff;
+    --ai-message-bg: #2a2a2a;
+    --user-message-bg: #d6db66;
+    --user-message-text: #000000;
 
-  --box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    --box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
+
 
 * {
     margin: 0;
@@ -115,9 +120,8 @@ body {
 }
 
 .logo {
+    height: 40px;
     width: auto;
-    font-size: 38px;
-    color: var(--primary-color);
 }
 
 .chat-header h1 {
