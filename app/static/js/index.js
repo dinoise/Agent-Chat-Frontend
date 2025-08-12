@@ -6,6 +6,8 @@ const toggleButton = document.getElementById('darkModeToggle');
 const chatMessages = document.getElementById('chatMessages');
 const chatMain = document.getElementById('chatMain');
 const loadingIndicator = document.getElementById('loadingIndicator');
+const promptSamplesContainer = document.getElementById('promptSamples');
+const promptSamples = document.querySelectorAll('.prompt-sample');
 
 // Check if the user has a saved preference
 if (localStorage.getItem('theme') === 'dark') {
@@ -23,6 +25,32 @@ toggleButton.addEventListener('click', () => {
     } else {
         localStorage.setItem('theme', 'light');
     }
+});
+
+// Handling Prompt Samples 
+
+// Show Prompt Samples
+function togglePromptSamples() {
+    const messages = document.querySelectorAll('.message')
+    
+    // Initially there is a element in the message, the loading indicator.
+    // So I validate if there is more than one element
+    const hasMessages = messages.length > 1;
+
+    promptSamplesContainer.style.display = hasMessages ? 'none' : 'block';
+}
+
+// Initialize prompt samples visibility
+togglePromptSamples();
+
+// Add click event to all prompt samples
+promptSamples.forEach(sample => {
+    sample.addEventListener('click', async () => {
+        const prompt = sample.getAttribute('data-prompt');
+        messageInput.value = prompt;
+        await submitMessage();
+        togglePromptSamples();
+    });
 });
 
 // Submit chat message via click
@@ -62,8 +90,6 @@ async function submitMessage() {
         // Prompt LLM
         const answer = await askQuestion(msg);
         
-        console.info( "ANSWER ", answer )
-
         // Add response to UI
         addMessageToUI(answer.type, answer.content);
     } catch (err) {
@@ -95,10 +121,8 @@ function addMessageToUI(sender, content) {
     
     // Parse Markdown if message is from AI, otherwise display as-is
     if (sender === 'ai') {
-        // Sanitize and parse Markdown
         contentDiv.innerHTML = marked.parse(escapeHtml(content));
     } else {
-        // For human messages, just escape HTML for security
         contentDiv.textContent = content;
     }
     
@@ -107,7 +131,14 @@ function addMessageToUI(sender, content) {
     messageDiv.appendChild(contentDiv);
     
     // Add to chat
-    chatMessages.insertBefore(messageDiv, loadingIndicator);
+    if (loadingIndicator && loadingIndicator.parentNode === chatMessages) {
+        chatMessages.insertBefore(messageDiv, loadingIndicator);
+    } else {
+        chatMessages.appendChild(messageDiv);
+    }
+    
+    // Hide prompt samples if showing
+    togglePromptSamples();
     
     // Scroll to bottom
     scrollToBottom();
@@ -160,18 +191,32 @@ async function askQuestion(prompt) {
 async function resetConversation() {
     showLoading(true);
     try {
-        const response = await fetch('/api/llm/reset', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            }
-        }).then(() => {
-            window.location.reload()
-        });
+        // In the future, i need to create a new session. Right now im just removing the messages from the UI
+
+        // const response = await fetch('/api/llm/reset', {
+        //     method: 'POST',
+        //     headers: {
+        //         'Content-Type': 'application/json'
+        //     }
+        // }).then(() => {
+        //     window.location.reload()
+        // });
         
-        if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
-        }
+        // if (!response.ok) {
+        //     throw new Error(`HTTP error! status: ${response.status}`);
+        // }
+
+        // Clear chat UI
+        // The last element is the loading indicator, thats why I dont remove it.
+        const messages = document.querySelectorAll('.message');
+        messages.forEach((msg, index) => {
+            if (index !== messages.length - 1) {
+                msg.remove();
+            }
+        });
+
+        // Show prompt samples
+        togglePromptSamples();
     } catch (err) {
         console.error("Error resetting conversation:", err);
     } finally {
