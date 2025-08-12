@@ -1,5 +1,4 @@
 import uuid
-import asyncio
 
 from typing import Any, Dict, Optional, List
 from vertexai import agent_engines
