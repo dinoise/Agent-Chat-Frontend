@@ -9,9 +9,6 @@ class Config:
     FLASK_ENV: str = getenv("FLASK_ENV", "dev")
     PROJECT_ID: str | None = getenv("GOOGLE_CLOUD_PROJECT")
 
-    MODEL_NAME: str | None = getenv("MODEL_NAME")
-    EMBEDDING_MODEL_NAME: str | None = getenv("EMBEDDING_MODEL_NAME")
-
     AGENT_ENGINE_ID: str | None = getenv("AGENT_ENGINE_ID")
     
 class DevelopmentConfig(Config):

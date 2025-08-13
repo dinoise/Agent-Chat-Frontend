@@ -9,9 +9,6 @@ from llm_orchestrator import LLMOrchestrator
 # Aux libraries
 from os import environ
 
-# LangChaing libraries
-from langchain_google_vertexai import VertexAIEmbeddings
-
 def create_app(config_name) -> Flask:
     app = Flask(__name__)
     app.config.from_object(config_by_name[config_name])
