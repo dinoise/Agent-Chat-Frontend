@@ -26,9 +26,4 @@ def create_app(config_name) -> Flask:
     app.secret_key = environ.get('SECRET_KEY', None)
     app.orchestrator = LLMOrchestrator(resource_id=app.config.get("AGENT_ENGINE_ID"))
 
-    # Init embed service
-    app.embed_service = VertexAIEmbeddings(
-        model_name=app.config.get("EMBEDDING_MODEL_NAME")
-    )
-
     return app
