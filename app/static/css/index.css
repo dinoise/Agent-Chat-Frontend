@@ -6,6 +6,8 @@
     --text-color: #212529;
     --text-light: #6c757d;
 
+    --table-header-color: #212529;
+
     --bg-color: #ffffff;
     --bg-secondary: #f8f9fa;
 
@@ -24,6 +26,8 @@
 
     --text-color: #f8f9fa;
     --text-light: #adb5bd;
+
+    --table-header-color: #000000;
 
     --bg-color: #121212;
     --bg-secondary: #1e1e1e;
@@ -534,5 +538,5 @@ body {
 
 .message-content th {
     background-color: var(--primary-light);
-    color: var(--text-color);
+    color: var(--table-header-color);
 }
