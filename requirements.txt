@@ -30,4 +30,4 @@ cryptography==44.0.3          # Cryptographic recipes and primitives
 #############################
 # AI & LLM Integrations
 #############################
-langchain-google-vertexai==2.0.28
+google-cloud-aiplatform[agent_engines,adk]>=1.111.0
