@@ -90,9 +90,11 @@ class LLMOrchestrator:
             
             # Procesar texto si está presente
             if 'text' in first_part and first_part['text']:
+                text_part: str = first_part['text']
+                print(f"EVENTO DE TEXTO ===> {text_part}")
                 return {
                     "type": "text_chunk",
-                    "content": first_part['text'],
+                    "content": text_part,
                     "metadata": {
                         "role": event.get('content', {}).get('role', 'unknown'),
                         "thought_signature": first_part.get('thought_signature', '')
@@ -110,6 +112,26 @@ class LLMOrchestrator:
                         "thought_signature": first_part.get('thought_signature', '')
                     }
                 }
+
+            if 'function_call' in first_part and first_part['function_call']:
+                function_call_part: dict = first_part['function_call']
+
+                function_name: str = function_call_part["name"]
+                function_args: dict = function_call_part["args"]
+
+                print(f"EVENTO DE LLAMADO A FUNCION ===> {function_name}. ARGS ===> {function_args}")
+                return None
+
+            if 'function_response' in first_part and first_part['function_response']:
+                function_response_part: dict = first_part['function_response']
+
+                function_name: str = function_response_part["name"]
+                function_response = function_response_part["response"]
+
+                print(f"EVENTO DE RESPUESTA DE FUNCION ===> {function_name}. RESPUESTA ===> {function_response}")
+                return None
+
+        print(f"Evento no reconocido: {event}")
         
         # Otros tipos de eventos o estructura no reconocida
         return None
@@ -174,8 +196,6 @@ class LLMOrchestrator:
                 session_id=remote_session['id'],
                 message=user_input,
             ):
-                print("EVENT ===> ", event)
-                
                 # Procesar y emitir cada evento en tiempo real
                 processed_event = self._process_single_event(event)
                 if processed_event:
