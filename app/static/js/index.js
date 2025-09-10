@@ -261,31 +261,44 @@ async function askQuestionStream(prompt, onChunk, onComplete, onError) {
         const decoder = new TextDecoder();
         currentStream = { cancel: () => reader.cancel() };
         
+        let buffer = '';
+        
         while (true) {
             const { value, done } = await reader.read();
             if (done) break;
             
-            const chunk = decoder.decode(value);
-            const lines = chunk.split('\n');
-
-            console.log("----------")
-            console.info("lines", lines)
-            console.info("chunk", chunk)
+            // Decodificar y agregar al buffer
+            buffer += decoder.decode(value, { stream: true });
             
+            // Procesar líneas completas
+            const lines = buffer.split('\n');
+            
+            // Mantener la última línea incompleta en el buffer
+            buffer = lines.pop() || '';
+            
+            console.log("----------")
+
             for (const line of lines) {
-                if (!line.startsWith('data: ')) {
-                    continue
-                }
-
+                if (line.trim() === '') continue; // Línea vacía
+                
+                if (!line.startsWith('data: ')) continue; // Validar que tenga el indetificador
+                
                 try {
-                    const data = JSON.parse(line.substring(6));
-
-                    console.info("data ", data)
+                    const jsonStr = line.substring(6).trim();
                     
+                    console.log( jsonStr )
+
+                    const data = JSON.parse(jsonStr);
+                    
+                    console.log( data )
+                    console.log( data.type )
+
+                    // Verificar si es el evento de finalización
                     if (data.type === 'end') {
                         onComplete();
-                        break;
-                    }
+                        continue;
+                    }  
+
                     if (data.type === 'error') {
                         onError(data.content || data.message);
                         break;
@@ -293,9 +306,15 @@ async function askQuestionStream(prompt, onChunk, onComplete, onError) {
                     
                     onChunk(data);
                 } catch (e) {
-                    console.error('Error parsing SSE data:', e);
+                    console.error('Error parsing SSE data:', e, 'Line:', line);
+                
                 }
             }
+        }
+        
+        // Procesar cualquier dato restante en el buffer
+        if (buffer.trim() !== '') {
+            console.warn('Unprocessed buffer content:', buffer);
         }
         
     } catch (error) {
