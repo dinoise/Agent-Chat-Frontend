@@ -130,39 +130,6 @@ async function submitMessage() {
     }
 }
 
-// Create AI message container for streaming
-function createAiMessageContainer() {
-    currentAiMessageDiv = document.createElement('div');
-    currentAiMessageDiv.className = 'message ai';
-    
-    // Avatar
-    const avatarDiv = document.createElement('div');
-    avatarDiv.className = 'avatar ai-avatar';
-    
-    const icon = document.createElement('span');
-    icon.className = 'material-icons-round';
-    icon.textContent = 'smart_toy';
-    avatarDiv.appendChild(icon);
-    
-    // Message content
-    currentAiContentDiv = document.createElement('div');
-    currentAiContentDiv.className = 'message-content';
-        
-    // Build message
-    currentAiMessageDiv.appendChild(avatarDiv);
-    currentAiMessageDiv.appendChild(currentAiContentDiv);
-    
-    // Add to chat
-    if (loadingIndicator && loadingIndicator.parentNode === chatMessages) {
-        chatMessages.insertBefore(currentAiMessageDiv, loadingIndicator);
-    } else {
-        chatMessages.appendChild(currentAiMessageDiv);
-    }
-    
-    currentMessageContent = '';
-    scrollToBottom();
-}
-
 // Finalize AI message after streaming completes
 function finalizeAiMessage() {
     if (currentAiContentDiv && currentMessageContent) {
@@ -300,6 +267,10 @@ async function askQuestionStream(prompt, onChunk, onComplete, onError) {
             
             const chunk = decoder.decode(value);
             const lines = chunk.split('\n');
+
+            console.log("----------")
+            console.info("lines", lines)
+            console.info("chunk", chunk)
             
             for (const line of lines) {
                 if (!line.startsWith('data: ')) {
@@ -308,6 +279,8 @@ async function askQuestionStream(prompt, onChunk, onComplete, onError) {
 
                 try {
                     const data = JSON.parse(line.substring(6));
+
+                    console.info("data ", data)
                     
                     if (data.type === 'end') {
                         onComplete();
