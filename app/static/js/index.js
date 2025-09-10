@@ -111,7 +111,7 @@ async function submitMessage() {
             },
             // onComplete callback
             () => {
-                console.log('Stream completado');
+                // console.info('Stream completado');
                 finalizeAiMessage();
                 showLoading(false);
             },
