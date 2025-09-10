@@ -75,7 +75,45 @@ class LLMOrchestrator:
             }
         
         return response_text.strip()
+
+    def _process_single_event(self, event: dict):
+        """Procesa un solo evento del stream"""
+        
+        # Verificar si el evento tiene la estructura esperada
+        if ('content' in event and 
+            'parts' in event['content'] and 
+            isinstance(event['content']['parts'], list) and 
+            len(event['content']['parts']) > 0):
             
+            # Obtener la primera parte (puede haber múltiples partes)
+            first_part = event['content']['parts'][0]
+            
+            # Procesar texto si está presente
+            if 'text' in first_part and first_part['text']:
+                return {
+                    "type": "text_chunk",
+                    "content": first_part['text'],
+                    "metadata": {
+                        "role": event.get('content', {}).get('role', 'unknown'),
+                        "thought_signature": first_part.get('thought_signature', '')
+                    }
+                }
+            
+            # Procesar imagen si está presente (ajusta según la estructura real de imágenes)
+            if 'image' in first_part and first_part['image']:
+                return {
+                    "type": "image",
+                    "content": first_part.get('text', ''),
+                    "image": first_part['image'],
+                    "metadata": {
+                        "role": event.get('content', {}).get('role', 'unknown'),
+                        "thought_signature": first_part.get('thought_signature', '')
+                    }
+                }
+        
+        # Otros tipos de eventos o estructura no reconocida
+        return None
+    
     def process_message(self, session_id: str, user_input: str) -> Dict[str, Any]:
         """Envía un mensaje al agente ADK y procesa la respuesta"""
         if not self.user_session_exists(session_id):
@@ -122,13 +160,41 @@ class LLMOrchestrator:
                 "metadata": {"error": str(e)}
             }
 
+    def process_message_stream(self, session_id: str, user_input: str):
+        """Envía un mensaje al agente ADK y streamea eventos en tiempo real"""
+        if not self.user_session_exists(session_id):
+            session_id = self.user_session_create()
+        
+        remote_session = self.get_user_session(session_id)
+        
+        try:
+            # Streamear eventos del agente remoto
+            for event in self.remote_app.stream_query(
+                user_id=session_id,
+                session_id=remote_session['id'],
+                message=user_input,
+            ):
+                print("EVENT ===> ", event)
+                
+                # Procesar y emitir cada evento en tiempo real
+                processed_event = self._process_single_event(event)
+                if processed_event:
+                    yield processed_event
+                    
+        except Exception as e:
+            print(f"Error en process_message_stream: {e}")
+            yield {
+                "type": "error",
+                "content": "Lo siento, ocurrió un error al procesar tu mensaje",
+                "metadata": {"error": str(e)}
+            }
+
     def get_full_history(self, session_id: str) -> List[Dict[str, Any]]:
         """Obtiene el historial de la conversación"""
         if not self.user_session_exists(session_id):
             return []
         
         # ADK no proporciona historial completo directamente, 
-        # podrías implementar un caché local si lo necesitas
         return [{
             "type": "info",
             "content": "El historial completo no está disponible con ADK",
