@@ -1,5 +1,8 @@
-from flask import Blueprint, jsonify, request, session, current_app
+import json
+
+from flask import Blueprint, jsonify, request, session, current_app, Response, stream_with_context
 from http import HTTPStatus
+from llm_orchestrator import LLMOrchestrator
 
 bp = Blueprint('llm', __name__, url_prefix='/api/llm')
 
@@ -16,17 +19,28 @@ def handle_response():
     if "uuid" not in session:
         return jsonify({"error": "Invoke index handler before start chatting"}), HTTPStatus.BAD_REQUEST
     
-    orchestrator = current_app.orchestrator
-
-    try:
-        response = orchestrator.process_message(session["uuid"], prompt)
-        return jsonify(response), HTTPStatus.OK
-    except Exception as e:
-        print(f"Error processing message: {e}")
-        return jsonify({
-            "type": "message", 
-            "content": "Lo siento, ocurrió un error al procesar tu mensaje"
-        }), HTTPStatus.INTERNAL_SERVER_ERROR
+    orchestrator: LLMOrchestrator = current_app.orchestrator
+    session_id = session["uuid"]
+    
+    @stream_with_context
+    def generate():
+        try:
+            # Procesar el mensaje y streamear eventos
+            for event in orchestrator.process_message_stream(session_id, prompt):
+                yield f"data: {json.dumps(event)}\n\n"
+            
+            # Señal de finalización
+            yield "data: {\"type\": \"end\"}\n\n"
+            
+        except Exception as e:
+            error_event = {
+                "type": "error",
+                "content": "Lo siento, ocurrió un error al procesar tu mensaje",
+                "metadata": {"error": str(e)}
+            }
+            yield f"data: {json.dumps(error_event)}\n\n"
+    
+    return Response(generate(), mimetype='text/event-stream')
 
 @bp.route('/reset', methods=['POST'])
 def reset_conversation():

@@ -9,6 +9,12 @@ const loadingIndicator = document.getElementById('loadingIndicator');
 const promptSamplesContainer = document.getElementById('promptSamples');
 const promptSamples = document.querySelectorAll('.prompt-sample');
 
+// Variables para el streaming
+let currentStream = null;
+let currentAiMessageDiv = null;
+let currentAiContentDiv = null;
+let currentMessageContent = '';
+
 // Check if the user has a saved preference
 if (localStorage.getItem('theme') === 'dark') {
     document.body.classList.add('dark-mode');
@@ -87,17 +93,116 @@ async function submitMessage() {
     showLoading(true);
     
     try {
-        // Prompt LLM
-        const answer = await askQuestion(msg);
+        // Cancel any ongoing stream
+        if (currentStream) {
+            currentStream.cancel();
+        }
+                
+        // Start streaming response
+        await askQuestionStream(msg, 
+            // onChunk callback
+            (chunk) => {
+                if (chunk.type === 'text_chunk' && chunk.content) {
+                    addMessageToUI("ai", chunk.content);
+                } else if (chunk.type === 'image' && chunk.image) {
+                    // Handle image response
+                    addImageToMessage(chunk.image, chunk.content || '');
+                }
+            },
+            // onComplete callback
+            () => {
+                // console.info('Stream completado');
+                finalizeAiMessage();
+                showLoading(false);
+            },
+            // onError callback
+            (error) => {
+                console.error('Error en stream:', error);
+                addMessageToUI("ai", "Lo siento, hubo un error al procesar tu solicitud. Por favor intenta nuevamente.");
+                showLoading(false);
+            }
+        );
         
-        // Add response to UI
-        addMessageToUI(answer.type, answer.content);
     } catch (err) {
         console.error("Error submitting question:", err);
         addMessageToUI("ai", "Lo siento, hubo un error al procesar tu solicitud. Por favor intenta nuevamente.");
-    } finally {
-        // Hide loading indicator
         showLoading(false);
+    }
+}
+
+// Create AI message container for streaming
+function createAiMessageContainer() {
+    currentAiMessageDiv = document.createElement('div');
+    currentAiMessageDiv.className = 'message ai';
+    
+    // Avatar
+    const avatarDiv = document.createElement('div');
+    avatarDiv.className = 'avatar ai-avatar';
+    
+    const icon = document.createElement('span');
+    icon.className = 'material-icons-round';
+    icon.textContent = 'smart_toy';
+    avatarDiv.appendChild(icon);
+    
+    // Message content
+    currentAiContentDiv = document.createElement('div');
+    currentAiContentDiv.className = 'message-content';
+        
+    // Build message
+    currentAiMessageDiv.appendChild(avatarDiv);
+    currentAiMessageDiv.appendChild(currentAiContentDiv);
+    
+    // Add to chat
+    if (loadingIndicator && loadingIndicator.parentNode === chatMessages) {
+        chatMessages.insertBefore(currentAiMessageDiv, loadingIndicator);
+    } else {
+        chatMessages.appendChild(currentAiMessageDiv);
+    }
+    
+    currentMessageContent = '';
+    scrollToBottom();
+}
+
+// Finalize AI message after streaming completes
+function finalizeAiMessage() {
+    if (currentAiContentDiv && currentMessageContent) {
+        // Ensure final Markdown rendering
+        currentAiContentDiv.innerHTML = marked.parse(escapeHtml(currentMessageContent));
+    }
+    currentAiMessageDiv = null;
+    currentAiContentDiv = null;
+    currentMessageContent = '';
+    
+    // Hide prompt samples if showing
+    togglePromptSamples();
+}
+
+// Add image to message
+function addImageToMessage(imageData, caption) {
+    if (currentAiContentDiv) {
+        // Remove typing indicator if it exists
+        const typingIndicator = currentAiContentDiv.querySelector('.typing-indicator');
+        if (typingIndicator) {
+            typingIndicator.remove();
+        }
+        
+        const imgContainer = document.createElement('div');
+        imgContainer.className = 'image-message';
+        
+        const img = document.createElement('img');
+        img.src = `data:image/png;base64,${imageData}`;
+        img.alt = 'Generated image';
+        
+        if (caption) {
+            const captionDiv = document.createElement('div');
+            captionDiv.className = 'image-caption';
+            captionDiv.textContent = caption;
+            imgContainer.appendChild(captionDiv);
+        }
+        
+        imgContainer.appendChild(img);
+        currentAiContentDiv.appendChild(imgContainer);
+        scrollToBottom();
     }
 }
 
@@ -169,42 +274,80 @@ function scrollToBottom() {
     });
 }
 
-// Send request to backend
-async function askQuestion(prompt) {
-    const response = await fetch('/api/llm/call', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-        },
-        body: JSON.stringify({ prompt }),
-    });
-    
-    if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+// Stream request to backend
+async function askQuestionStream(prompt, onChunk, onComplete, onError) {
+    try {
+        const response = await fetch('/api/llm/call', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'text/event-stream'
+            },
+            body: JSON.stringify({ prompt }),
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        currentStream = { cancel: () => reader.cancel() };
+        
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            
+            const chunk = decoder.decode(value);
+            const lines = chunk.split('\n');
+            
+            for (const line of lines) {
+                if (!line.startsWith('data: ')) {
+                    continue
+                }
+
+                try {
+                    const data = JSON.parse(line.substring(6));
+                    
+                    if (data.type === 'end') {
+                        onComplete();
+                        break;
+                    }
+                    if (data.type === 'error') {
+                        onError(data.content || data.message);
+                        break;
+                    }  
+                    
+                    onChunk(data);
+                } catch (e) {
+                    console.error('Error parsing SSE data:', e);
+                }
+            }
+        }
+        
+    } catch (error) {
+        if (error.name !== 'AbortError') {
+            onError(error.message);
+        }
+    } finally {
+        currentStream = null;
     }
-    
-    return await response.json();
 }
 
 // Reset conversation
 async function resetConversation() {
     showLoading(true);
     try {
-        // In the future, i need to create a new session. Right now im just removing the messages from the UI
-
-        // const response = await fetch('/api/llm/reset', {
-        //     method: 'POST',
-        //     headers: {
-        //         'Content-Type': 'application/json'
-        //     }
-        // }).then(() => {
-        //     window.location.reload()
-        // });
+        // Cancel any ongoing stream
+        if (currentStream) {
+            currentStream.cancel();
+            currentStream = null;
+        }
         
-        // if (!response.ok) {
-        //     throw new Error(`HTTP error! status: ${response.status}`);
-        // }
+        // Reset streaming variables
+        currentAiMessageDiv = null;
+        currentAiContentDiv = null;
+        currentMessageContent = '';
 
         // Clear chat UI
         // The last element is the loading indicator, thats why I dont remove it.
@@ -222,4 +365,22 @@ async function resetConversation() {
     } finally {
         showLoading(false);
     }
+}
+
+// Keep the original askQuestion function for compatibility
+async function askQuestion(prompt) {
+    const response = await fetch('/api/llm/call', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+        },
+        body: JSON.stringify({ prompt }),
+    });
+    
+    if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    
+    return await response.json();
 }
