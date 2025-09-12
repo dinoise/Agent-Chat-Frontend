@@ -1,5 +1,5 @@
 import json
-
+import time
 from flask import Blueprint, jsonify, request, session, current_app, Response, stream_with_context
 from http import HTTPStatus
 from llm_orchestrator import LLMOrchestrator
@@ -16,11 +16,19 @@ def handle_response():
     if not prompt:
         return jsonify({"error": "No user query"}), HTTPStatus.BAD_REQUEST
     
-    if "uuid" not in session:
-        return jsonify({"error": "Invoke index handler before start chatting"}), HTTPStatus.BAD_REQUEST
+    # Obtener session_id de la URL o de la sesión Flask
+    session_id = request.args.get('session_id') or session.get('uuid')
+    
+    if not session_id:
+        return jsonify({"error": "Session ID required"}), HTTPStatus.BAD_REQUEST
     
     orchestrator: LLMOrchestrator = current_app.orchestrator
-    session_id = session["uuid"]
+    
+    # Verificar y limpiar sesiones expiradas periódicamente
+    if int(time.time()) % 300 == 0:  # Cada 5 minutos
+        cleaned = orchestrator.cleanup_expired_sessions()
+        if cleaned > 0:
+            print(f"Limpieza automática: {cleaned} sesiones expiradas removidas")
     
     @stream_with_context
     def generate():
@@ -44,14 +52,32 @@ def handle_response():
 
 @bp.route('/reset', methods=['POST'])
 def reset_conversation():
-    if "uuid" not in session:
-        return jsonify({"error": "No session to reset"}), HTTPStatus.BAD_REQUEST
+    # Obtener session_id de la URL o de la sesión Flask
+    session_id = request.args.get('session_id') or session.get('uuid')
     
-    session_uuid = session["uuid"]
+    if not session_id:
+        return jsonify({"error": "Session ID required"}), HTTPStatus.BAD_REQUEST
+    
+    orchestrator: LLMOrchestrator = current_app.orchestrator
+    orchestrator.user_session_reset(session_id)
+    
+    return jsonify({"status": "conversation reset", "session_id": session_id}), HTTPStatus.OK
+
+@bp.route('/session/stats', methods=['GET'])
+def get_session_stats():
+    """Endpoint para obtener estadísticas de sesiones (útil para debugging)"""
+    orchestrator: LLMOrchestrator = current_app.orchestrator
+    stats = orchestrator.get_session_stats()
+    
+    return jsonify(stats), HTTPStatus.OK
+
+@bp.route('/session/cleanup', methods=['POST'])
+def cleanup_sessions():
+    """Endpoint para limpiar sesiones expiradas manualmente"""
     orchestrator = current_app.orchestrator
-
-    if not orchestrator.user_session_exists(session_uuid):
-        return jsonify({"error": "Current user session not found"}), HTTPStatus.INTERNAL_SERVER_ERROR
-
-    orchestrator.user_session_reset(session_uuid)
-    return jsonify({"status": "conversation reset"}), HTTPStatus.OK
+    cleaned_count = orchestrator.cleanup_expired_sessions()
+    
+    return jsonify({
+        "status": "cleanup completed",
+        "sessions_cleaned": cleaned_count
+    }), HTTPStatus.OK

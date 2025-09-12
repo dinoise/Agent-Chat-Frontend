@@ -59,6 +59,11 @@ promptSamples.forEach(sample => {
     });
 });
 
+// Init the session
+document.addEventListener('DOMContentLoaded', function() {
+    initializeSession();
+});
+
 // Submit chat message via click
 sendButton.addEventListener('click', async (e) => {
     if (messageInput.value.trim() !== '') {
@@ -118,7 +123,17 @@ async function submitMessage() {
             // onError callback
             (error) => {
                 console.error('Error en stream:', error);
-                addMessageToUI("ai", "Lo siento, hubo un error al procesar tu solicitud. Por favor intenta nuevamente.");
+                
+                // Manejar error de sesión expirada específicamente
+                if (error.includes('session') || error.includes('Session')) {
+                    addMessageToUI("ai", "Tu sesión ha expirado. Recargando la página...");
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 2000);
+                } else {
+                    addMessageToUI("ai", "Lo siento, hubo un error al procesar tu solicitud. Por favor intenta nuevamente.");
+                }
+                
                 showLoading(false);
             }
         );
@@ -244,7 +259,15 @@ function scrollToBottom() {
 // Stream request to backend
 async function askQuestionStream(prompt, onChunk, onComplete, onError) {
     try {
-        const response = await fetch('/api/llm/call', {
+        // Obtener el session_id de la URL o de la variable global
+        const sessionId = getCurrentSessionId();
+        
+        if (!sessionId) {
+            onError("No session ID found. Please refresh the page.");
+            return;
+        }
+
+        const response = await fetch(`/api/llm/call?session_id=${encodeURIComponent(sessionId)}`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -285,9 +308,6 @@ async function askQuestionStream(prompt, onChunk, onComplete, onError) {
                 
                 try {
                     const jsonStr = line.substring(6).trim();
-                    
-                    console.log( jsonStr )
-
                     const data = JSON.parse(jsonStr);
                     
                     console.log( data )
@@ -341,8 +361,31 @@ async function resetConversation() {
         currentAiContentDiv = null;
         currentMessageContent = '';
 
+        // Obtener el session_id actual
+        const sessionId = getCurrentSessionId();
+        
+        if (!sessionId) {
+            console.error("No session ID found for reset");
+            showLoading(false);
+            return;
+        }
+
+        // Llamar al endpoint de reset
+        const response = await fetch(`/api/llm/reset?session_id=${encodeURIComponent(sessionId)}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const result = await response.json();
+        console.log("Reset result:", result);
+
         // Clear chat UI
-        // The last element is the loading indicator, thats why I dont remove it.
         const messages = document.querySelectorAll('.message');
         messages.forEach((msg, index) => {
             if (index !== messages.length - 1) {
@@ -354,6 +397,8 @@ async function resetConversation() {
         togglePromptSamples();
     } catch (err) {
         console.error("Error resetting conversation:", err);
+        // Mostrar mensaje de error al usuario
+        addMessageToUI("ai", "Error al reiniciar la conversación. Por favor, recarga la página.");
     } finally {
         showLoading(false);
     }
@@ -375,4 +420,40 @@ async function askQuestion(prompt) {
     }
     
     return await response.json();
+}
+
+// Utils
+
+// Helper function to get current session ID from URL
+function getCurrentSessionId() {
+    // Intentar obtener de la URL primero (ej: /chat/550e8400-e29b-41d4-a716-446655440000)
+    const pathParts = window.location.pathname.split('/');
+    const sessionIdFromUrl = pathParts[pathParts.length - 1];
+    
+    // Verificar si es un UUID válido (formato simplificado)
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    
+    if (uuidRegex.test(sessionIdFromUrl)) {
+        return sessionIdFromUrl;
+    }
+    
+    // Si no hay en la URL, intentar de sessionStorage o variable global
+    return window.currentSessionId || sessionStorage.getItem('currentSessionId');
+}
+
+// Función para guardar el session ID (opcional, para redundancia)
+function setCurrentSessionId(sessionId) {
+    window.currentSessionId = sessionId;
+    sessionStorage.setItem('currentSessionId', sessionId);
+}
+
+// Llamar esta función cuando la página cargue para capturar el session ID
+function initializeSession() {
+    const sessionId = getCurrentSessionId();
+    if (sessionId) {
+        setCurrentSessionId(sessionId);
+        console.log("Session ID initialized:", sessionId);
+    } else {
+        console.warn("No session ID found in URL");
+    }
 }
