@@ -1,33 +1,56 @@
 import uuid
+import time
 
 from typing import Any, Dict, Optional, List
 from vertexai import agent_engines
 
 class LLMOrchestrator:
-    def __init__(self, resource_id: str):
-        self._user_sessions: Dict[str, Any] = {}  # Ahora almacenará las sesiones de ADK
+    def __init__(self, resource_id: str, session_timeout_minutes: int = 60):
+        self._user_sessions: Dict[str, Dict[str, Any]] = {}  # {session_id: {data: session_data, last_activity: timestamp}}
         self.remote_app: agent_engines.AgentEngine = agent_engines.get(resource_id)
+        self.session_timeout = session_timeout_minutes * 60  # Convertir a segundos
         print(f"Conectado al agente remoto: {resource_id}")
-        
+
     def get_user_session(self, session_id: str) -> Optional[Any]:
-        """Obtiene la sesión de usuario existente"""
-        return self._user_sessions.get(session_id)
+        """Obtiene la sesión de usuario existente y actualiza timestamp"""
+        if not self.user_session_exists(session_id):
+            return None
+        
+        self._user_sessions[session_id]['last_activity'] = time.time()
+        return self._user_sessions[session_id]['data']
     
     def user_session_exists(self, session_id: str) -> bool:
-        """Verifica si existe una sesión de usuario"""
-        return session_id in self._user_sessions
-    
+        """Verifica si existe una sesión de usuario válida (no expirada)"""
+        if session_id not in self._user_sessions:
+            return False
+        
+        # Verificar si la sesión ha expirado
+        session_data = self._user_sessions[session_id]
+        if time.time() - session_data['last_activity'] > self.session_timeout:
+            print(f"Sesión {session_id} ha expirado, eliminando...")
+            self.user_session_cleanup(session_id)
+            return False
+        
+        return True
+        
     def user_session_reset(self, session_id: str) -> None:
         """Reinicia una sesión de usuario"""
         if not self.user_session_exists(session_id):
-            session_id = self.user_session_create()
             return
         
-        # Con ADK, podrías crear una nueva sesión o limpiar el historial
-        del self._user_sessions[session_id]
-        self._user_sessions[session_id] = self._create_adk_session(session_id)
-            
+        # Eliminar la sesión existente y crear una nueva
+        self.user_session_cleanup(session_id)
+        
+        # Crear nueva sesión
+        new_remote_session = self._create_adk_session(session_id)
+        self._user_sessions[session_id] = {
+            'data': new_remote_session,
+            'last_activity': time.time(),
+            'created_at': time.time()
+        }
+
     def user_session_create(self) -> str:
+        """Crea una nueva sesión y devuelve el session_id"""
         session_id = str(uuid.uuid4())
         print(f"Creando nueva sesión ADK: {session_id}")
         
@@ -35,19 +58,64 @@ class LLMOrchestrator:
             remote_session = self._create_adk_session(session_id)
             if remote_session is None:
                 raise ValueError("No se pudo crear la sesión remota")
-            print("remote_session", remote_session)
-            self._user_sessions[session_id] = remote_session
+            
+            self._user_sessions[session_id] = {
+                'data': remote_session,
+                'last_activity': time.time(),
+                'created_at': time.time()
+            }
+            
         except Exception as e:
             print("Error al crear sesión ADK:", str(e))
             raise
         
         return session_id
     
+    def user_session_cleanup(self, session_id: str) -> None:
+        """Limpia una sesión específica"""
+        if session_id in self._user_sessions:
+            # Aquí podrías agregar lógica para cerrar la sesión en ADK si es necesario
+            del self._user_sessions[session_id]
+            print(f"Sesión {session_id} limpiada")
+    
+    def cleanup_expired_sessions(self) -> int:
+        """Limpia todas las sesiones expiradas y devuelve el número de sesiones limpiadas"""
+        current_time = time.time()
+        expired_sessions = []
+        
+        for session_id, session_data in self._user_sessions.items():
+            if current_time - session_data['last_activity'] > self.session_timeout:
+                expired_sessions.append(session_id)
+        
+        for session_id in expired_sessions:
+            self.user_session_cleanup(session_id)
+        
+        return len(expired_sessions)
+    
+    def get_session_stats(self) -> Dict[str, Any]:
+        """Obtiene estadísticas de las sesiones"""
+        current_time = time.time()
+        active_sessions = 0
+        expired_sessions = 0
+        
+        for session_data in self._user_sessions.values():
+            if current_time - session_data['last_activity'] > self.session_timeout:
+                expired_sessions += 1
+            else:
+                active_sessions += 1
+        
+        return {
+            'total_sessions': len(self._user_sessions),
+            'active_sessions': active_sessions,
+            'expired_sessions': expired_sessions,
+            'session_timeout_minutes': self.session_timeout / 60
+        }
+    
     def _create_adk_session(self, session_id: str) -> Any:
         """Crea una sesión en el agente remoto de ADK"""
         remote_session = self.remote_app.create_session(user_id=session_id)
         return remote_session
-    
+        
     def _extract_response_text(self, response_events):
         """Extrae texto de respuesta y busca imágenes en los eventos"""
         response_text = ""
