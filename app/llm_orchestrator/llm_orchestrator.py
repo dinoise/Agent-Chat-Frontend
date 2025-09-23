@@ -4,6 +4,8 @@ import time
 from typing import Any, Dict, Optional, List
 from vertexai import agent_engines
 
+from google.genai.types import Part, Blob
+
 class LLMOrchestrator:
     def __init__(self, resource_id: str, session_timeout_minutes: int = 60):
         self._user_sessions: Dict[str, Dict[str, Any]] = {}  # {session_id: {data: session_data, last_activity: timestamp}}
@@ -254,21 +256,71 @@ class LLMOrchestrator:
                 "metadata": {"error": str(e)}
             }
 
-    def process_message_stream(self, session_id: str, user_input: str):
-        """Envía un mensaje al agente ADK y streamea eventos en tiempo real"""
+    def process_message_stream(
+        self,
+        session_id: str,
+        user_input: str,
+        images: Optional[List[Dict[str, Any]]] = None
+    ):
+        """
+        Envía un mensaje al agente ADK y streamea eventos en tiempo real, soportando múltiples imágenes.
+        
+        Args:
+            session_id: ID de la sesión
+            user_input: Texto del usuario
+            images: Lista de diccionarios con información de imágenes
+                    Formato: [
+                        {
+                            "data": bytes,
+                            "mime_type": str,
+                            "display_name": str (opcional)
+                        },
+                        ...
+                    ]
+        """
         if not self.user_session_exists(session_id):
             session_id = self.user_session_create()
         
         remote_session = self.get_user_session(session_id)
         
         try:
-            # Streamear eventos del agente remoto
+            parts = []
+            
+            # Agregar texto si se proporciona
+            if user_input:
+                parts.append({"text": user_input})
+            
+            # Agregar múltiples imágenes si se proporcionan
+            if images:
+                for img in images:
+                    if not img.get("data"):
+                        continue  # Saltar imágenes sin data
+                    
+                    image_part = Part(
+                        inline_data=Blob(
+                            data=img["data"],
+                            display_name=img.get("display_name", "image"),
+                            mime_type=img.get("mime_type", "image/jpeg")
+                        )
+                    )
+                    parts.append({"image": image_part})
+            
+            # Validar que tenemos al menos una parte
+            if not parts:
+                raise ValueError("Se debe proporcionar al menos texto o una imagen")
+            
+            # Creando el content object
+            content_message = {
+                "parts": parts,
+                "role": "user"
+            }
+            
+            # Streamear eventos del agente remoto con el mensaje multimodal
             for event in self.remote_app.stream_query(
                 user_id=session_id,
                 session_id=remote_session['id'],
-                message=user_input,
+                message=content_message,
             ):
-                # Procesar y emitir cada evento en tiempo real
                 processed_event = self._process_single_event(event)
                 if processed_event:
                     yield processed_event
