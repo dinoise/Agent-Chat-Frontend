@@ -1,5 +1,6 @@
 import json
 import time
+from typing import Generator, Any
 from flask import Blueprint, jsonify, request, session, current_app, Response, stream_with_context
 from http import HTTPStatus
 from llm_orchestrator import LLMOrchestrator
@@ -31,7 +32,7 @@ def handle_response():
             print(f"Limpieza automática: {cleaned} sesiones expiradas removidas")
     
     @stream_with_context
-    def generate():
+    def generate() -> Generator[str, Any, None]:
         try:
             # Procesar el mensaje y streamear eventos
             for event in orchestrator.process_message_stream(session_id, prompt):

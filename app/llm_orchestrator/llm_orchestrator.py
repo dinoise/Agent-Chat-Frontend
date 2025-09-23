@@ -187,8 +187,12 @@ class LLMOrchestrator:
                 function_name: str = function_call_part["name"]
                 function_args: dict = function_call_part["args"]
 
+                if function_name == "transfer_to_agent":
+                    print(f"EVENTO DE TRANSFERENCIA DE AGENTE ===> {function_name}. ARGS ===> {function_args}")
+                    return
+
                 print(f"EVENTO DE LLAMADO A FUNCION ===> {function_name}. ARGS ===> {function_args}")
-                return None
+                return
 
             if 'function_response' in first_part and first_part['function_response']:
                 function_response_part: dict = first_part['function_response']
