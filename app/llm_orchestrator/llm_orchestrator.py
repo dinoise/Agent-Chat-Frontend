@@ -1,10 +1,9 @@
 import uuid
 import time
+import base64
 
-from typing import Any, Dict, Optional, List
+from typing import Any, Dict, Optional, List, Generator, Any
 from vertexai import agent_engines
-
-from google.genai.types import Part, Blob
 
 class LLMOrchestrator:
     def __init__(self, resource_id: str, session_timeout_minutes: int = 60):
@@ -261,7 +260,7 @@ class LLMOrchestrator:
         session_id: str,
         user_input: str,
         images: Optional[List[Dict[str, Any]]] = None
-    ):
+    ) -> Generator[dict[str, Any], Any, None]:
         """
         Envía un mensaje al agente ADK y streamea eventos en tiempo real, soportando múltiples imágenes.
         
@@ -295,15 +294,17 @@ class LLMOrchestrator:
                 for img in images:
                     if not img.get("data"):
                         continue  # Saltar imágenes sin data
-                    
-                    image_part = Part(
-                        inline_data=Blob(
-                            data=img["data"],
-                            display_name=img.get("display_name", "image"),
-                            mime_type=img.get("mime_type", "image/jpeg")
-                        )
-                    )
-                    parts.append({"image": image_part})
+
+                    # Formato 1: Intentar formato similar al texto pero con datos de imagen
+                    image_dict = {
+                        "inline_data": {
+                            "data": base64.b64encode(img["data"]).decode(),
+                            "mime_type": img.get("mime_type", "image/jpeg"),
+                            "display_name": img.get("display_name", "image")
+                        }
+                    }
+                    parts.append(image_dict)
+                    print(f"Enviando imagen en formato dict: {img.get('display_name', 'sin_nombre')}")
             
             # Validar que tenemos al menos una parte
             if not parts:

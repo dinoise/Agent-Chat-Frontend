@@ -9,11 +9,21 @@ const loadingIndicator = document.getElementById('loadingIndicator');
 const promptSamplesContainer = document.getElementById('promptSamples');
 const promptSamples = document.querySelectorAll('.prompt-sample');
 
+// Selectores para manejo de imágenes
+const imageButton = document.getElementById('imageButton');
+const imageInput = document.getElementById('imageInput');
+const imagePreviewContainer = document.getElementById('imagePreviewContainer');
+const imagePreviews = document.getElementById('imagePreviews');
+const clearImagesButton = document.getElementById('clearImages');
+
 // Variables para el streaming
 let currentStream = null;
 let currentAiMessageDiv = null;
 let currentAiContentDiv = null;
 let currentMessageContent = '';
+
+// Variables para manejo de imágenes
+let selectedImages = [];
 
 // Check if the user has a saved preference
 if (localStorage.getItem('theme') === 'dark') {
@@ -66,14 +76,16 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // Submit chat message via click
 sendButton.addEventListener('click', async (e) => {
-    if (messageInput.value.trim() !== '') {
+    if (messageInput.value.trim() !== '' || selectedImages.length > 0) {
         await submitMessage();
     }
 });
 
 // Submit chat message via enter
 messageInput.addEventListener('keypress', async (e) => {
-    if (e.key === 'Enter' && messageInput.value.trim() !== '') {
+    if (e.key === 'Enter' && (messageInput.value.trim() !== '' || selectedImages.length > 0)) {
+
+        console.log( selectedImages )
         await submitMessage();
     }
 });
@@ -85,26 +97,42 @@ resetButton.addEventListener('click', async (e) => {
     }
 });
 
+// Image upload event listeners
+imageButton.addEventListener('click', () => {
+    imageInput.click();
+});
+
+imageInput.addEventListener('change', handleImageSelect);
+
+clearImagesButton.addEventListener('click', clearAllImages);
+
 async function submitMessage() {
     const msg = messageInput.value.trim();
-    
-    // Add message to UI
-    addMessageToUI("human", msg);
-    
-    // Clear input
+
+    // Validate that we have either text or images
+    if (!msg && selectedImages.length === 0) {
+        return;
+    }
+
+    // Add message to UI (including images if any)
+    addMessageToUI("human", msg, selectedImages);
+
+    // Clear input and images
     messageInput.value = '';
-    
+    const imagesToSend = [...selectedImages]; // Copy before clearing
+    clearAllImages();
+
     // Show loading indicator
     showLoading(true);
-    
+
     try {
         // Cancel any ongoing stream
         if (currentStream) {
             currentStream.cancel();
         }
-                
+
         // Start streaming response
-        await askQuestionStream(msg, 
+        await askQuestionStream(msg, imagesToSend, 
             // onChunk callback
             (chunk) => {
                 if (chunk.type === 'text_chunk' && chunk.content) {
@@ -189,28 +217,58 @@ function addImageToMessage(imageData, caption) {
 }
 
 // Add message to chat UI with Markdown support
-function addMessageToUI(sender, content) {
+function addMessageToUI(sender, content, images = null) {
     const messageDiv = document.createElement('div');
     messageDiv.className = `message ${sender}`;
-    
+
     // Avatar
     const avatarDiv = document.createElement('div');
     avatarDiv.className = `avatar ${sender}-avatar`;
-    
+
     const icon = document.createElement('span');
     icon.className = 'material-icons-round';
     icon.textContent = sender === 'ai' ? 'smart_toy' : 'person';
     avatarDiv.appendChild(icon);
-    
+
     // Message content
     const contentDiv = document.createElement('div');
     contentDiv.className = 'message-content';
-    
-    // Parse Markdown if message is from AI, otherwise display as-is
-    if (sender === 'ai') {
-        contentDiv.innerHTML = marked.parse(escapeHtml(content));
-    } else {
-        contentDiv.textContent = content;
+
+    // Add images if present (for human messages)
+    if (sender === 'human' && images && images.length > 0) {
+        const imagesContainer = document.createElement('div');
+        imagesContainer.className = 'user-images-container';
+
+        images.forEach(image => {
+            const imgDiv = document.createElement('div');
+            imgDiv.className = 'user-image';
+
+            const img = document.createElement('img');
+            img.src = image.dataUrl;
+            img.alt = image.name;
+            img.style.maxWidth = '200px';
+            img.style.borderRadius = '8px';
+            img.style.margin = '4px';
+
+            imgDiv.appendChild(img);
+            imagesContainer.appendChild(imgDiv);
+        });
+
+        contentDiv.appendChild(imagesContainer);
+    }
+
+    // Add text content if present
+    if (content) {
+        const textDiv = document.createElement('div');
+
+        // Parse Markdown if message is from AI, otherwise display as-is
+        if (sender === 'ai') {
+            textDiv.innerHTML = marked.parse(escapeHtml(content));
+        } else {
+            textDiv.textContent = content;
+        }
+
+        contentDiv.appendChild(textDiv);
     }
     
     // Build message
@@ -257,14 +315,26 @@ function scrollToBottom() {
 }
 
 // Stream request to backend
-async function askQuestionStream(prompt, onChunk, onComplete, onError) {
+async function askQuestionStream(prompt, images = [], onChunk, onComplete, onError) {
     try {
         // Obtener el session_id de la URL o de la variable global
         const sessionId = getCurrentSessionId();
-        
+
         if (!sessionId) {
             onError("No session ID found. Please refresh the page.");
             return;
+        }
+
+        // Prepare request body
+        const requestBody = { prompt };
+
+        // Add images if present
+        if (images && images.length > 0) {
+            requestBody.images = images.map(image => ({
+                data: arrayBufferToBase64(image.arrayBuffer),
+                mime_type: image.type,
+                display_name: image.name
+            }));
         }
 
         const response = await fetch(`/api/llm/call?session_id=${encodeURIComponent(sessionId)}`, {
@@ -273,7 +343,7 @@ async function askQuestionStream(prompt, onChunk, onComplete, onError) {
                 'Content-Type': 'application/json',
                 'Accept': 'text/event-stream'
             },
-            body: JSON.stringify({ prompt }),
+            body: JSON.stringify(requestBody),
         });
         
         if (!response.ok) {
@@ -456,4 +526,91 @@ function initializeSession() {
     } else {
         console.warn("No session ID found in URL");
     }
+}
+
+// Image handling functions
+function handleImageSelect(event) {
+    const files = Array.from(event.target.files);
+
+    files.forEach(file => {
+        if (file.type.startsWith('image/')) {
+            // Check if image already exists
+            const exists = selectedImages.some(img =>
+                img.name === file.name && img.size === file.size
+            );
+
+            if (!exists) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const imageData = {
+                        file: file,
+                        name: file.name,
+                        size: file.size,
+                        type: file.type,
+                        dataUrl: e.target.result,
+                        arrayBuffer: null
+                    };
+
+                    // Read as ArrayBuffer for backend
+                    const arrayBufferReader = new FileReader();
+                    arrayBufferReader.onload = (e2) => {
+                        imageData.arrayBuffer = e2.target.result;
+                        selectedImages.push(imageData);
+                        updateImagePreviews();
+                    };
+                    arrayBufferReader.readAsArrayBuffer(file);
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+    });
+
+    // Clear the input
+    event.target.value = '';
+}
+
+function updateImagePreviews() {
+    imagePreviews.innerHTML = '';
+
+    selectedImages.forEach((image, index) => {
+        const previewDiv = document.createElement('div');
+        previewDiv.className = 'image-preview';
+
+        const img = document.createElement('img');
+        img.src = image.dataUrl;
+        img.alt = image.name;
+
+        const removeBtn = document.createElement('button');
+        removeBtn.className = 'image-preview-remove';
+        removeBtn.innerHTML = '×';
+        removeBtn.onclick = () => removeImage(index);
+
+        previewDiv.appendChild(img);
+        previewDiv.appendChild(removeBtn);
+        imagePreviews.appendChild(previewDiv);
+    });
+
+    // Show/hide preview container
+    imagePreviewContainer.style.display = selectedImages.length > 0 ? 'block' : 'none';
+}
+
+function removeImage(index) {
+    selectedImages.splice(index, 1);
+    updateImagePreviews();
+}
+
+function clearAllImages() {
+    selectedImages = [];
+    updateImagePreviews();
+}
+
+// Convert ArrayBuffer to base64
+function arrayBufferToBase64(buffer) {
+    let binary = '';
+    const bytes = new Uint8Array(buffer);
+    const len = bytes.byteLength;
+    for (let i = 0; i < len; i++) {
+        binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
 }
