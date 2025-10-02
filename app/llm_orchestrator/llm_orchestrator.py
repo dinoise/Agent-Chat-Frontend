@@ -18,8 +18,7 @@ class LLMOrchestrator:
         """
         Inicializa el orquestador LLM.
 
-        Usa un cache temporal muy pequeño solo para sesiones recién creadas,
-        para evitar problemas de eventual consistency en Vertex AI.
+        Sin cache - siempre consulta Vertex AI para estado actualizado en tiempo real.
         """
         # Inicializar el cliente de Vertex AI con el nuevo patrón
         self.client = vertexai.Client(project=project_id, location=location)
@@ -37,48 +36,31 @@ class LLMOrchestrator:
             app_name=resource_id  # El AGENT_ENGINE_ID
         )
 
-        # Cache temporal para sesiones (evita eventual consistency de Vertex AI)
-        # Guarda sesiones por 30 minutos de inactividad
-        self._session_cache: Dict[str, tuple[Any, float]] = {}  # {session_id: (session_obj, last_access_timestamp)}
-
         logger.info(f"Conectado al agente remoto: {resource_name}")
-        logger.info(f"SessionManager inicializado")
+        logger.info(f"SessionManager inicializado - Sin cache, siempre consulta Vertex AI")
 
     async def get_user_session(self, user_id: str, session_id: str) -> Optional[Any]:
         """
-        Obtiene la sesión de usuario desde cache o Vertex AI.
+        Obtiene la sesión de usuario directamente desde Vertex AI (sin cache).
 
         Args:
             user_id: UUID del usuario (del JavaScript)
             session_id: ID numérico de la sesión de Vertex AI
+
+        Returns:
+            Session object de Vertex AI con estado actualizado
         """
         try:
-            current_time = time.time()
-
-            # Verificar cache usando session_id como clave
-            if session_id in self._session_cache:
-                session_obj, last_access = self._session_cache[session_id]
-                # Cache válido por 30 minutos (1800 segundos)
-                if current_time - last_access < 1800:
-                    # Actualizar timestamp de último acceso
-                    self._session_cache[session_id] = (session_obj, current_time)
-                    logger.debug(f"Sesión {session_id} obtenida desde cache")
-                    return session_obj
-                else:
-                    # Cache expirado, limpiar
-                    logger.debug(f"Cache expirado para sesión {session_id}")
-                    del self._session_cache[session_id]
-
-            # Si no está en cache, obtener de Vertex AI
+            # Obtener directamente de Vertex AI - sin cache
             vertex_session = await self.session_manager.get_session(
                 user_id=user_id,
                 session_id=session_id
             )
 
-            # Si se encontró, guardar en cache
             if vertex_session:
-                self._session_cache[session_id] = (vertex_session, current_time)
-                logger.debug(f"Sesión {session_id} obtenida de Vertex AI y cacheada")
+                logger.debug(f"Sesión {session_id} obtenida de Vertex AI")
+            else:
+                logger.warning(f"Sesión {session_id} no encontrada en Vertex AI")
 
             return vertex_session
 
@@ -154,8 +136,6 @@ class LLMOrchestrator:
             if vertex_session is None:
                 raise ValueError("No se pudo crear la sesión en Vertex AI")
 
-            # Guardar en cache usando el session_id numérico de Vertex AI
-            self._session_cache[session_id] = (vertex_session, time.time())
             logger.info(f"Sesión creada exitosamente - user_id: {user_id}, session_id: {session_id}")
 
             return session_id, vertex_session
@@ -166,17 +146,13 @@ class LLMOrchestrator:
 
     async def user_session_cleanup(self, user_id: str, session_id: str) -> None:
         """
-        Elimina una sesión de Vertex AI y del cache.
+        Elimina una sesión de Vertex AI.
 
         Args:
             user_id: UUID del usuario (del JavaScript)
             session_id: ID numérico de la sesión de Vertex AI
         """
         try:
-            # Eliminar del cache si existe
-            if session_id in self._session_cache:
-                del self._session_cache[session_id]
-
             deleted = await self.session_manager.delete_session(
                 user_id=user_id,
                 session_id=session_id
