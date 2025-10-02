@@ -13,6 +13,9 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel
 # Copia los archivos de requirements y los instala
 COPY requirements.txt requirements.txt
 
+# Instalando librería de Google conflictiva aparte
+RUN pip install --no-cache-dir "google-cloud-aiplatform[agent_engines,adk]==1.117.0"
+
 # Instala dependencias con opciones optimizadas para resolver conflictos más rápido
 RUN pip install --no-cache-dir --use-pep517 -r requirements.txt
 
