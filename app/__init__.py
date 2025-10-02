@@ -21,6 +21,10 @@ def create_app(config_name) -> Flask:
 
     # Init the orchestrator for the LLM
     app.secret_key = environ.get('SECRET_KEY', None)
-    app.orchestrator = LLMOrchestrator(resource_id=app.config.get("AGENT_ENGINE_ID"))
+    app.orchestrator = LLMOrchestrator(
+        project_id=app.config.get("PROJECT_ID"),
+        location=app.config.get("LOCATION"),
+        resource_id=app.config.get("AGENT_ENGINE_ID")
+    )
 
     return app

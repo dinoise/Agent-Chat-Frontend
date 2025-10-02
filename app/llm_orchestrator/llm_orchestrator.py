@@ -3,14 +3,23 @@ import time
 import base64
 
 from typing import Any, Dict, Optional, List, Generator, Any
-from vertexai import agent_engines
+import vertexai
 
 class LLMOrchestrator:
-    def __init__(self, resource_id: str, session_timeout_minutes: int = 60):
+    def __init__(self, project_id: str, location: str, resource_id: str, session_timeout_minutes: int = 60):
         self._user_sessions: Dict[str, Dict[str, Any]] = {}  # {session_id: {data: session_data, last_activity: timestamp}}
-        self.remote_app: agent_engines.AgentEngine = agent_engines.get(resource_id)
+
+        # Inicializar el cliente de Vertex AI con el nuevo patrón
+        self.client = vertexai.Client(project=project_id, location=location)
+
+        # Construir el nombre completo del recurso
+        resource_name = f"projects/{project_id}/locations/{location}/reasoningEngines/{resource_id}"
+
+        # Obtener el agente usando el nuevo patrón client-based
+        self.remote_app = self.client.agent_engines.get(name=resource_name)
+
         self.session_timeout = session_timeout_minutes * 60  # Convertir a segundos
-        print(f"Conectado al agente remoto: {resource_id}")
+        print(f"Conectado al agente remoto: {resource_name}")
 
     def get_user_session(self, session_id: str) -> Optional[Any]:
         """Obtiene la sesión de usuario existente y actualiza timestamp"""
