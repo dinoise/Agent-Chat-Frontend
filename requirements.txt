@@ -1,33 +1,34 @@
 #############################
-# Web Framework & Deployment
+# AI & LLM Integrations
+# IMPORTANT: Install AI dependencies FIRST to avoid conflicts
 #############################
-flask==3.1.1                   # Web framework
-gunicorn==23.0.0               # Production WSGI HTTP server for Flask apps
+google-cloud-aiplatform[agent_engines,adk]==1.118.0
 
 ##########################
 # Google Cloud SDKs
 ##########################
-google-cloud-secret-manager==2.23.0 # Secret Manager client library
-google-cloud-logging==3.10.0        # Cloud Logging client library
+google-cloud-secret-manager==2.23.0
+google-cloud-logging==3.10.0
 
-##################
-# Utilities
-##################
-pytz==2025.2                  # Timezone definitions for Python
-python-dotenv==1.1.1
+#############################
+# Web Framework & Deployment
+#############################
+flask==3.1.1
+gunicorn==23.0.0
 
 ##########################
 # Database & ORM
 ##########################
-flask-sqlalchemy==3.1.1       # SQLAlchemy integration for Flask
-psycopg2-binary==2.9.10        # PostgreSQL client library (used with SQLAlchemy)
+flask-sqlalchemy==3.1.1
+psycopg2-binary==2.9.10
+
+##################
+# Utilities
+##################
+pytz==2025.2
+python-dotenv==1.1.1
 
 ##################
 # Security
 ##################
-cryptography==44.0.3          # Cryptographic recipes and primitives
-
-#############################
-# AI & LLM Integrations
-#############################
-google-cloud-aiplatform[agent_engines,adk]>=1.118.0
+cryptography==44.0.3
