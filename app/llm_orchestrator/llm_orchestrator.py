@@ -12,10 +12,13 @@ from google.adk.events import Event, EventActions
 logger = logging.getLogger(__name__)
 
 class LLMOrchestrator:
-    def __init__(self, project_id: str, location: str, resource_id: str, session_timeout_minutes: int = 60):
-        # Cache local de sesiones activas para optimizar performance
-        self._user_sessions_cache: Dict[str, Dict[str, Any]] = {}  # {user_session_id: {vertex_session: session_data, last_activity: timestamp}}
+    def __init__(self, project_id: str, location: str, resource_id: str):
+        """
+        Inicializa el orquestador LLM.
 
+        Usa un cache temporal muy pequeño solo para sesiones recién creadas,
+        para evitar problemas de eventual consistency en Vertex AI.
+        """
         # Inicializar el cliente de Vertex AI con el nuevo patrón
         self.client = vertexai.Client(project=project_id, location=location)
 
@@ -32,41 +35,44 @@ class LLMOrchestrator:
             app_name=resource_id  # El AGENT_ENGINE_ID
         )
 
-        self.session_timeout = session_timeout_minutes * 60  # Convertir a segundos
+        # Cache temporal para sesiones (evita eventual consistency de Vertex AI)
+        # Guarda sesiones por 30 minutos de inactividad
+        self._session_cache: Dict[str, tuple[Any, float]] = {}  # {session_id: (session_obj, last_access_timestamp)}
+
         logger.info(f"Conectado al agente remoto: {resource_name}")
-        logger.info(f"SessionManager inicializado con timeout: {session_timeout_minutes} minutos")
+        logger.info(f"SessionManager inicializado")
 
     async def get_user_session(self, session_id: str) -> Optional[Any]:
-        """Obtiene la sesión de usuario existente desde Vertex AI y actualiza timestamp local"""
-        # Verificar primero en cache local
-        if session_id in self._user_sessions_cache:
-            cache_entry = self._user_sessions_cache[session_id]
-
-            # Verificar si no ha expirado
-            if time.time() - cache_entry['last_activity'] <= self.session_timeout:
-                cache_entry['last_activity'] = time.time()
-                return cache_entry['vertex_session']
-            else:
-                # Cache expirado, remover
-                logger.info(f"Cache de sesión {session_id} expirado, obteniendo de Vertex AI")
-                del self._user_sessions_cache[session_id]
-
-        # Obtener desde Vertex AI Session Service
+        """Obtiene la sesión de usuario desde cache o Vertex AI"""
         try:
+            current_time = time.time()
+
+            # Verificar cache (válido por 30 minutos de inactividad)
+            if session_id in self._session_cache:
+                session_obj, last_access = self._session_cache[session_id]
+                # Cache válido por 30 minutos (1800 segundos)
+                if current_time - last_access < 1800:
+                    # Actualizar timestamp de último acceso
+                    self._session_cache[session_id] = (session_obj, current_time)
+                    logger.debug(f"Sesión {session_id} obtenida desde cache")
+                    return session_obj
+                else:
+                    # Cache expirado, limpiar
+                    logger.debug(f"Cache expirado para sesión {session_id}")
+                    del self._session_cache[session_id]
+
+            # Si no está en cache, obtener de Vertex AI
             vertex_session = await self.session_manager.get_session(
                 user_id=session_id,
                 session_id=session_id
             )
 
+            # Si se encontró, guardar en cache
             if vertex_session:
-                # Actualizar cache
-                self._user_sessions_cache[session_id] = {
-                    'vertex_session': vertex_session,
-                    'last_activity': time.time()
-                }
-                return vertex_session
+                self._session_cache[session_id] = (vertex_session, current_time)
+                logger.debug(f"Sesión {session_id} obtenida de Vertex AI y cacheada")
 
-            return None
+            return vertex_session
 
         except Exception as e:
             logger.error(f"Error obteniendo sesión {session_id}: {e}")
@@ -92,8 +98,13 @@ class LLMOrchestrator:
             logger.error(f"Error reseteando sesión {session_id}: {e}")
             raise
 
-    async def user_session_create(self, session_id: Optional[str] = None) -> str:
-        """Crea una nueva sesión en Vertex AI y devuelve el session_id"""
+    async def user_session_create(self, session_id: Optional[str] = None) -> tuple[str, Any]:
+        """
+        Crea una nueva sesión en Vertex AI y devuelve (session_id, session_object).
+
+        Returns:
+            Tuple con (session_id, session_object) donde session_object es el objeto Session de Vertex AI
+        """
         if session_id is None:
             session_id = str(uuid.uuid4())
 
@@ -117,29 +128,23 @@ class LLMOrchestrator:
             if vertex_session is None:
                 raise ValueError("No se pudo crear la sesión en Vertex AI")
 
-            # Actualizar cache local
-            self._user_sessions_cache[session_id] = {
-                'vertex_session': vertex_session,
-                'last_activity': time.time()
-            }
+            # Guardar en cache para evitar eventual consistency
+            self._session_cache[session_id] = (vertex_session, time.time())
+            logger.info(f"Sesión creada exitosamente en Vertex AI y cacheada: {session_id}")
 
-            logger.info(f"Sesión creada exitosamente en Vertex AI: {session_id}")
+            return session_id, vertex_session
 
         except Exception as e:
             logger.error(f"Error al crear sesión en Vertex AI: {str(e)}")
             raise
 
-        return session_id
-
     async def user_session_cleanup(self, session_id: str) -> None:
-        """Limpia una sesión específica tanto del cache como de Vertex AI"""
+        """Elimina una sesión de Vertex AI y del cache"""
         try:
-            # Remover del cache local
-            if session_id in self._user_sessions_cache:
-                del self._user_sessions_cache[session_id]
-                logger.info(f"Sesión {session_id} removida del cache local")
+            # Eliminar del cache si existe
+            if session_id in self._session_cache:
+                del self._session_cache[session_id]
 
-            # Eliminar de Vertex AI
             deleted = await self.session_manager.delete_session(
                 user_id=session_id,
                 session_id=session_id
@@ -153,93 +158,38 @@ class LLMOrchestrator:
         except Exception as e:
             logger.error(f"Error limpiando sesión {session_id}: {e}")
     
-    def cleanup_expired_sessions(self) -> int:
-        """Limpia sesiones expiradas del cache local (las sesiones en Vertex AI persisten)"""
-        current_time = time.time()
-        expired_sessions = []
-
-        for session_id, session_data in self._user_sessions_cache.items():
-            if current_time - session_data['last_activity'] > self.session_timeout:
-                expired_sessions.append(session_id)
-
-        for session_id in expired_sessions:
-            del self._user_sessions_cache[session_id]
-            logger.info(f"Sesión {session_id} removida del cache por expiración")
-
-        return len(expired_sessions)
-
-    async def get_session_stats(self, include_vertex_ai: bool = True) -> Dict[str, Any]:
+    async def get_session_stats(self) -> Dict[str, Any]:
         """
-        Obtiene estadísticas completas de sesiones (cache local + Vertex AI).
+        Obtiene estadísticas de sesiones desde Vertex AI.
 
-        Args:
-            include_vertex_ai: Si True, incluye estadísticas de todas las sesiones en Vertex AI
+        Nota: Sin cache local, las estadísticas provienen directamente de Vertex AI.
+        Para obtener estadísticas completas, sería necesario listar todas las sesiones
+        de todos los usuarios, lo cual puede ser costoso.
 
         Returns:
-            Dict con estadísticas de cache local y opcionalmente Vertex AI
+            Dict con información básica del session manager
         """
-        current_time = time.time()
-        active_sessions = 0
-        expired_sessions = 0
-
-        # Estadísticas del cache local
-        for session_data in self._user_sessions_cache.values():
-            if current_time - session_data['last_activity'] > self.session_timeout:
-                expired_sessions += 1
-            else:
-                active_sessions += 1
-
         stats = {
-            'cache': {
-                'total_sessions_in_cache': len(self._user_sessions_cache),
-                'active_sessions_in_cache': active_sessions,
-                'expired_sessions_in_cache': expired_sessions,
-                'session_timeout_minutes': self.session_timeout / 60
+            'session_manager': {
+                'type': 'VertexAiSessionService',
+                'stateless': True,
+                'note': 'Sin cache local - todas las sesiones en Vertex AI'
             }
         }
 
-        # Opcionalmente obtener stats de Vertex AI
-        if include_vertex_ai:
-            try:
-                # Obtener todas las sesiones de todos los usuarios en cache
-                all_vertex_sessions = []
-                user_sessions_by_user = {}
+        # Listar todas las sesiones de todos los usuarios sería costoso
+        try:
+            stats['vertex_ai'] = {
+                'available': True,
+                'note': 'Para obtener stats detalladas, especifica user_id'
+            }
 
-                for session_id in self._user_sessions_cache.keys():
-                    try:
-                        sessions = await self.session_manager.list_sessions(user_id=session_id)
-                        all_vertex_sessions.extend(sessions)
-                        user_sessions_by_user[session_id] = len(sessions)
-                    except Exception as e:
-                        logger.warning(f"No se pudieron obtener sesiones para user {session_id}: {e}")
-
-                # Calcular estadísticas de Vertex AI
-                stats['vertex_ai'] = {
-                    'total_sessions_in_vertex': len(all_vertex_sessions),
-                    'users_with_sessions': len(user_sessions_by_user),
-                    'avg_sessions_per_user': (
-                        sum(user_sessions_by_user.values()) / len(user_sessions_by_user)
-                        if user_sessions_by_user else 0
-                    ),
-                    'sessions_by_user': user_sessions_by_user
-                }
-
-                # Analizar estados de sesiones
-                if all_vertex_sessions:
-                    session_states = []
-                    for sess in all_vertex_sessions:
-                        if hasattr(sess, 'state') and sess.state:
-                            session_states.append(sess.state)
-
-                    stats['vertex_ai']['sessions_with_state'] = len(session_states)
-                    stats['vertex_ai']['sessions_without_state'] = len(all_vertex_sessions) - len(session_states)
-
-            except Exception as e:
-                logger.error(f"Error obteniendo stats de Vertex AI: {e}", exc_info=True)
-                stats['vertex_ai'] = {
-                    'error': str(e),
-                    'available': False
-                }
+        except Exception as e:
+            logger.error(f"Error obteniendo stats de Vertex AI: {e}", exc_info=True)
+            stats['vertex_ai'] = {
+                'error': str(e),
+                'available': False
+            }
 
         return stats
 
@@ -443,18 +393,25 @@ class LLMOrchestrator:
                     ]
         """
         print("VERIFICACION DE SESION")
-        # Verificar o crear sesión en Vertex AI
-        session_exists = await self.user_session_exists(session_id)
-        if not session_exists:
-            print("SESSION NO EXISTENTE")
-            
-            session_id = await self.user_session_create(session_id)
-
-        print("USER SESSION")
-
+        # Obtener o crear sesión en Vertex AI
         remote_session = await self.get_user_session(session_id)
 
-        print("SESSION EMPIEZA")
+        if not remote_session:
+            print("SESSION NO EXISTE, CREANDO...")
+            # Crear sesión y obtener el objeto directamente
+            _, remote_session = await self.user_session_create(session_id)
+
+            if not remote_session:
+                error_msg = f"No se pudo crear sesión {session_id}"
+                logger.error(error_msg)
+                yield {
+                    "type": "error",
+                    "content": "Error al inicializar sesión",
+                    "metadata": {"error": error_msg}
+                }
+                return
+
+        print("SESSION OBTENIDA, INICIANDO STREAM")
 
         try:
             parts = []
@@ -513,15 +470,16 @@ class LLMOrchestrator:
             # - Métricas de la conversación
             # - Información de negocio
 
-            state_delta = {
-                'user_language': 'es',  # Ejemplo: idioma del usuario
-                'user_timezone': 'America/Mexico_City',  # Ejemplo: zona horaria
-                'last_interaction_time': time.time(),  # Timestamp última interacción
-                'message_count': 1  # Contador de mensajes (deberías incrementarlo)
-            }
+            if remote_session:  # Solo actualizar si la sesión existe
+                state_delta = {
+                    'user_language': 'es',  # Ejemplo: idioma del usuario
+                    'user_timezone': 'America/Mexico_City',  # Ejemplo: zona horaria
+                    'last_interaction_time': time.time(),  # Timestamp última interacción
+                    'message_count': 1  # Contador de mensajes (deberías incrementarlo)
+                }
 
-            # Actualizar el estado de la sesión con la metadata
-            await self._update_session_state(remote_session, state_delta)
+                # Actualizar el estado de la sesión con la metadata
+                await self._update_session_state(remote_session, state_delta)
             # ========================================================
 
         except Exception as e:

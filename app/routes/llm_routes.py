@@ -32,12 +32,6 @@ def handle_response():
 
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
-    # Verificar y limpiar sesiones expiradas periódicamente
-    if int(time.time()) % 300 == 0:  # Cada 5 minutos
-        cleaned = orchestrator.cleanup_expired_sessions()
-        if cleaned > 0:
-            print(f"Limpieza automática: {cleaned} sesiones expiradas removidas")
-
     # Procesar imágenes si las hay
     processed_images = None
     if images_data:
@@ -99,28 +93,26 @@ def handle_response():
             }
             yield f"data: {json.dumps(error_event)}\n\n"
         finally:
-            # Dar tiempo suficiente para que httpx y genai clients cierren sus conexiones
+            # Dar tiempo para que httpx y genai clients cierren sus conexiones
             try:
-                # Esperar más tiempo para conexiones async del Gen AI client
+                # Esperar para que Gen AI client complete operaciones pendientes
                 loop.run_until_complete(asyncio.sleep(0.5))
 
-                # Cancelar tareas pendientes
+                # Cancelar tareas pendientes conocidas
                 pending = asyncio.all_tasks(loop)
                 if pending:
-                    logger.debug(f"Cancelando {len(pending)} tareas pendientes")
+                    logger.debug(f"Cancelando {len(pending)} tareas pendientes en /call")
                     for task in pending:
                         task.cancel()
-                    # Dar tiempo para que se procesen las cancelaciones
+                    # Procesar cancelaciones
                     loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-                    loop.run_until_complete(asyncio.sleep(0.2))
             except Exception as cleanup_error:
-                logger.warning(f"Error during loop cleanup: {cleanup_error}")
+                logger.warning(f"Error during loop cleanup in /call: {cleanup_error}")
             finally:
-                # Cerrar loop solo si no hay tareas pendientes
-                try:
-                    loop.close()
-                except Exception as close_error:
-                    logger.warning(f"Error closing loop: {close_error}")
+                # NO cerrar el loop - dejarlo para garbage collection
+                # Esto evita "Event loop is closed" de tareas en background del Gen AI client
+                # El loop será limpiado por el GC cuando ya no haya referencias
+                pass
 
     return Response(generate(), mimetype='text/event-stream')
 
@@ -139,60 +131,47 @@ def reset_conversation():
     asyncio.set_event_loop(loop)
     try:
         loop.run_until_complete(orchestrator.user_session_reset(session_id))
-        # Dar tiempo para que se cierren las conexiones pendientes
         loop.run_until_complete(asyncio.sleep(0.5))
     finally:
-        # Cerrar todas las tareas pendientes antes de cerrar el loop
+        # Cancelar tareas pendientes
         pending = asyncio.all_tasks(loop)
         if pending:
             for task in pending:
                 task.cancel()
             loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-            loop.run_until_complete(asyncio.sleep(0.2))
-        try:
-            loop.close()
-        except Exception as e:
-            logger.warning(f"Error closing loop in /reset: {e}")
+        # NO cerrar el loop - dejarlo para garbage collection
+        # Evita "Event loop is closed" de tareas en background
 
     return jsonify({"status": "conversation reset", "session_id": session_id}), HTTPStatus.OK
 
 @bp.route('/session/stats', methods=['GET'])
 def get_session_stats():
     """
-    Endpoint para obtener estadísticas completas de sesiones.
+    Endpoint para obtener estadísticas de sesiones.
 
-    Query params:
-        include_vertex_ai: bool (default=true) - Incluir stats de Vertex AI
+    Nota: Sin cache local, retorna información básica del session manager.
 
     Returns:
-        JSON con estadísticas de cache local y Vertex AI
+        JSON con información del session manager
     """
     orchestrator: LLMOrchestrator = current_app.orchestrator
-
-    # Obtener parámetro para incluir Vertex AI stats
-    include_vertex_ai = request.args.get('include_vertex_ai', 'true').lower() == 'true'
 
     # Ejecutar async
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
         stats = loop.run_until_complete(
-            orchestrator.get_session_stats(include_vertex_ai=include_vertex_ai)
+            orchestrator.get_session_stats()
         )
-        # Dar tiempo para que se cierren las conexiones pendientes
         loop.run_until_complete(asyncio.sleep(0.5))
     finally:
-        # Cerrar todas las tareas pendientes antes de cerrar el loop
+        # Cancelar tareas pendientes
         pending = asyncio.all_tasks(loop)
         if pending:
             for task in pending:
                 task.cancel()
             loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-            loop.run_until_complete(asyncio.sleep(0.2))
-        try:
-            loop.close()
-        except Exception as e:
-            logger.warning(f"Error closing loop in /session/stats: {e}")
+        # NO cerrar el loop - dejarlo para garbage collection
 
     return jsonify(stats), HTTPStatus.OK
 
@@ -215,20 +194,15 @@ def get_session_state(session_id):
         remote_session = loop.run_until_complete(
             orchestrator.get_user_session(session_id)
         )
-        # Dar tiempo para que se cierren las conexiones pendientes
         loop.run_until_complete(asyncio.sleep(0.5))
     finally:
-        # Cerrar todas las tareas pendientes antes de cerrar el loop
+        # Cancelar tareas pendientes
         pending = asyncio.all_tasks(loop)
         if pending:
             for task in pending:
                 task.cancel()
             loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-            loop.run_until_complete(asyncio.sleep(0.2))
-        try:
-            loop.close()
-        except Exception as e:
-            logger.warning(f"Error closing loop in /session/state: {e}")
+        # NO cerrar el loop - dejarlo para garbage collection
 
     if not remote_session:
         return jsonify({
@@ -249,11 +223,14 @@ def get_session_state(session_id):
 
 @bp.route('/session/cleanup', methods=['POST'])
 def cleanup_sessions():
-    """Endpoint para limpiar sesiones expiradas manualmente"""
-    orchestrator: LLMOrchestrator = current_app.orchestrator
-    cleaned_count = orchestrator.cleanup_expired_sessions()
-    
+    """
+    Endpoint legacy para limpiar sesiones.
+
+    Nota: Sin cache local, no hay sesiones que limpiar.
+    Las sesiones en Vertex AI persisten hasta que se eliminen explícitamente.
+    """
     return jsonify({
-        "status": "cleanup completed",
-        "sessions_cleaned": cleaned_count
+        "status": "no-op",
+        "note": "Sin cache local - las sesiones persisten en Vertex AI",
+        "sessions_cleaned": 0
     }), HTTPStatus.OK

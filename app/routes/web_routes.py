@@ -24,7 +24,7 @@ async def menu() -> Response:
     orchestrator: LLMOrchestrator = current_app.orchestrator
     
     # Crear nueva sesión
-    session_id: str = await orchestrator.user_session_create()
+    session_id, _ = await orchestrator.user_session_create()
     session['uuid'] = session_id
     
     # Redirigir a la URL con el ID de sesión
@@ -38,10 +38,9 @@ async def chat_with_session(session_id) -> Response | str:
     # Verificar si la sesión existe y es válida
     if not await orchestrator.user_session_exists(session_id):
         print("CREANDO SESION")
-        # Si la sesión no existe, crear una nueva y redirigir
-        new_session_id: str = await orchestrator.user_session_create()
-        session['uuid'] = new_session_id
-        return redirect(url_for('web.chat_with_session', session_id=new_session_id))
+        # Si la sesión no existe, crear una nueva con el session_id actual
+        created_id, _ = await orchestrator.user_session_create(session_id)
+        session['uuid'] = created_id
     
     # Actualizar la sesión Flask para mantener consistencia
     if session.get('uuid') != session_id:
