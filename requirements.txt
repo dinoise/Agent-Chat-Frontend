@@ -2,7 +2,7 @@
 # AI & LLM Integrations
 # IMPORTANT: Install AI dependencies FIRST to avoid conflicts
 #############################
-google-cloud-aiplatform[agent_engines,adk]==1.118.0
+google-cloud-aiplatform[agent_engines,adk]
 
 ##########################
 # Google Cloud SDKs
