@@ -99,7 +99,18 @@ def handle_response():
             }
             yield f"data: {json.dumps(error_event)}\n\n"
         finally:
-            loop.close()
+            # Dar tiempo para que httpx cierre sus conexiones
+            try:
+                loop.run_until_complete(asyncio.sleep(0.1))
+                # Cancelar tareas pendientes
+                pending = asyncio.all_tasks(loop)
+                for task in pending:
+                    task.cancel()
+                loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+            except Exception as cleanup_error:
+                logger.warning(f"Error during loop cleanup: {cleanup_error}")
+            finally:
+                loop.close()
 
     return Response(generate(), mimetype='text/event-stream')
 
@@ -118,7 +129,15 @@ def reset_conversation():
     asyncio.set_event_loop(loop)
     try:
         loop.run_until_complete(orchestrator.user_session_reset(session_id))
+        # Dar tiempo para que se cierren las conexiones pendientes
+        loop.run_until_complete(asyncio.sleep(0.1))
     finally:
+        # Cerrar todas las tareas pendientes antes de cerrar el loop
+        pending = asyncio.all_tasks(loop)
+        for task in pending:
+            task.cancel()
+        # Ejecutar una vez más para procesar las cancelaciones
+        loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
         loop.close()
 
     return jsonify({"status": "conversation reset", "session_id": session_id}), HTTPStatus.OK
@@ -146,7 +165,14 @@ def get_session_stats():
         stats = loop.run_until_complete(
             orchestrator.get_session_stats(include_vertex_ai=include_vertex_ai)
         )
+        # Dar tiempo para que se cierren las conexiones pendientes
+        loop.run_until_complete(asyncio.sleep(0.1))
     finally:
+        # Cerrar todas las tareas pendientes antes de cerrar el loop
+        pending = asyncio.all_tasks(loop)
+        for task in pending:
+            task.cancel()
+        loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
         loop.close()
 
     return jsonify(stats), HTTPStatus.OK
@@ -170,7 +196,14 @@ def get_session_state(session_id):
         remote_session = loop.run_until_complete(
             orchestrator.get_user_session(session_id)
         )
+        # Dar tiempo para que se cierren las conexiones pendientes
+        loop.run_until_complete(asyncio.sleep(0.1))
     finally:
+        # Cerrar todas las tareas pendientes antes de cerrar el loop
+        pending = asyncio.all_tasks(loop)
+        for task in pending:
+            task.cancel()
+        loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
         loop.close()
 
     if not remote_session:
