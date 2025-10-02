@@ -35,16 +35,16 @@ class SessionManager:
         self,
         user_id: str,
         initial_state: Optional[Dict[str, Any]] = None
-    ) -> Any:
+    ) -> tuple[str, Any]:
         """
         Crea una nueva sesión en Vertex AI
 
         Args:
-            user_id: Identificador único del usuario
+            user_id: Identificador único del usuario (UUID del JavaScript)
             initial_state: Estado inicial de la sesión (opcional)
 
         Returns:
-            Objeto Session creado
+            Tuple con (session_id numérico de Vertex AI, objeto Session)
         """
         try:
             if initial_state is None:
@@ -64,9 +64,11 @@ class SessionManager:
             )
 
             # Session es un objeto, no un dict
+            # El ID de Vertex AI es numérico (ej: 6797558565155373056)
             session_id = session.id if hasattr(session, 'id') else 'unknown'
-            logger.info(f"Sesión creada exitosamente: {session_id}")
-            return session
+            logger.info(f"Sesión creada exitosamente - user_id: {user_id}, session_id: {session_id}")
+
+            return session_id, session
 
         except Exception as e:
             logger.error(f"Error creando sesión para user_id {user_id}: {e}", exc_info=True)

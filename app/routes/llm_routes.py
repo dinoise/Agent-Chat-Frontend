@@ -24,11 +24,15 @@ def handle_response():
     if not prompt and not images_data:
         return jsonify({"error": "No text or images provided"}), HTTPStatus.BAD_REQUEST
 
-    # Obtener session_id de la URL o de la sesión Flask
-    session_id = request.args.get('session_id') or session.get('uuid')
+    # Obtener user_id y session_id
+    # user_id puede venir de la URL, del body o de la sesión Flask
+    user_id = request.args.get('user_id') or json_data.get('user_id') or session.get('user_id')
 
-    if not session_id:
-        return jsonify({"error": "Session ID required"}), HTTPStatus.BAD_REQUEST
+    # session_id es opcional - si no existe, se creará uno nuevo
+    session_id = request.args.get('session_id') or json_data.get('session_id') or session.get('session_id', '')
+
+    if not user_id:
+        return jsonify({"error": "User ID required"}), HTTPStatus.BAD_REQUEST
 
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
@@ -60,7 +64,7 @@ def handle_response():
         try:
             async def async_generator():
                 try:
-                    async for event in orchestrator.process_message_stream(session_id, prompt, processed_images):
+                    async for event in orchestrator.process_message_stream(user_id, session_id, prompt, processed_images):
                         yield f"data: {json.dumps(event)}\n\n"
 
                     # Señal de finalización
@@ -118,8 +122,14 @@ def handle_response():
 
 @bp.route('/reset', methods=['POST'])
 def reset_conversation():
-    # Obtener session_id de la URL o de la sesión Flask
-    session_id = request.args.get('session_id') or session.get('uuid')
+    json_data = request.get_json() or {}
+
+    # Obtener user_id y session_id
+    user_id = request.args.get('user_id') or json_data.get('user_id') or session.get('user_id')
+    session_id = request.args.get('session_id') or json_data.get('session_id') or session.get('session_id')
+
+    if not user_id:
+        return jsonify({"error": "User ID required"}), HTTPStatus.BAD_REQUEST
 
     if not session_id:
         return jsonify({"error": "Session ID required"}), HTTPStatus.BAD_REQUEST
@@ -130,7 +140,7 @@ def reset_conversation():
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
-        loop.run_until_complete(orchestrator.user_session_reset(session_id))
+        new_session_id, _ = loop.run_until_complete(orchestrator.user_session_reset(user_id, session_id))
         loop.run_until_complete(asyncio.sleep(0.5))
     finally:
         # Cancelar tareas pendientes
@@ -142,7 +152,15 @@ def reset_conversation():
         # NO cerrar el loop - dejarlo para garbage collection
         # Evita "Event loop is closed" de tareas en background
 
-    return jsonify({"status": "conversation reset", "session_id": session_id}), HTTPStatus.OK
+    # Actualizar session_id en sesión Flask
+    session['session_id'] = new_session_id
+
+    return jsonify({
+        "status": "conversation reset",
+        "user_id": user_id,
+        "old_session_id": session_id,
+        "new_session_id": new_session_id
+    }), HTTPStatus.OK
 
 @bp.route('/session/stats', methods=['GET'])
 def get_session_stats():
@@ -175,8 +193,8 @@ def get_session_stats():
 
     return jsonify(stats), HTTPStatus.OK
 
-@bp.route('/session/state/<session_id>', methods=['GET'])
-def get_session_state(session_id):
+@bp.route('/session/state/<user_id>/<session_id>', methods=['GET'])
+def get_session_state(user_id, session_id):
     """
     Endpoint de debug para ver el estado (state) de una sesión.
 
@@ -192,7 +210,7 @@ def get_session_state(session_id):
     asyncio.set_event_loop(loop)
     try:
         remote_session = loop.run_until_complete(
-            orchestrator.get_user_session(session_id)
+            orchestrator.get_user_session(user_id, session_id)
         )
         loop.run_until_complete(asyncio.sleep(0.5))
     finally:
@@ -207,6 +225,7 @@ def get_session_state(session_id):
     if not remote_session:
         return jsonify({
             "error": "Session not found",
+            "user_id": user_id,
             "session_id": session_id
         }), HTTPStatus.NOT_FOUND
 

@@ -20,38 +20,37 @@ bp = Blueprint('web', __name__)
 
 @bp.route('/')
 async def menu() -> Response:
-    """Redirige a la URL con ID de sesión"""
-    orchestrator: LLMOrchestrator = current_app.orchestrator
-    
-    # Crear nueva sesión
-    session_id, _ = await orchestrator.user_session_create()
-    session['uuid'] = session_id
-    
-    # Redirigir a la URL con el ID de sesión
-    return redirect(url_for('web.chat_with_session', session_id=session_id))
+    """Redirige a la URL con user_id"""
+    import uuid
 
-@bp.route('/chat/<session_id>')
-async def chat_with_session(session_id) -> Response | str:
-    """Página de chat con ID de sesión específico"""
-    orchestrator: LLMOrchestrator = current_app.orchestrator
-    
-    # Verificar si la sesión existe y es válida
-    if not await orchestrator.user_session_exists(session_id):
-        print("CREANDO SESION")
-        # Si la sesión no existe, crear una nueva con el session_id actual
-        created_id, _ = await orchestrator.user_session_create(session_id)
-        session['uuid'] = created_id
-    
-    # Actualizar la sesión Flask para mantener consistencia
-    if session.get('uuid') != session_id:
-        session['uuid'] = session_id
-        
+    # Generar user_id único para este usuario
+    user_id = str(uuid.uuid4())
+    session['user_id'] = user_id
+
+    # Redirigir a la URL de chat sin session_id (se creará cuando envíe el primer mensaje)
+    return redirect(url_for('web.chat', user_id=user_id))
+
+@bp.route('/chat/<user_id>')
+async def chat(user_id) -> Response | str:
+    """Página de chat sin session_id específico (se creará con el primer mensaje)"""
+    # Guardar user_id en sesión Flask
+    session['user_id'] = user_id
+
     return render_template('index.html')
 
-@bp.route('/chat')
-def chat() -> Response:
-    """Redirige a la página de chat con la sesión actual"""
-    if 'uuid' in session:
-        return redirect(url_for('web.chat_with_session', session_id=session['uuid']))
-    
-    return redirect(url_for('web.menu'))
+@bp.route('/chat/<user_id>/<session_id>')
+async def chat_with_session(user_id, session_id) -> Response | str:
+    """Página de chat con user_id y session_id específicos"""
+    orchestrator: LLMOrchestrator = current_app.orchestrator
+
+    # Guardar en sesión Flask
+    session['user_id'] = user_id
+    session['session_id'] = session_id
+
+    # Verificar si la sesión existe
+    if not await orchestrator.user_session_exists(user_id, session_id):
+        print(f"SESION {session_id} NO EXISTE PARA user_id {user_id}")
+        # Si no existe, redirigir a chat sin session_id para crear una nueva
+        return redirect(url_for('web.chat', user_id=user_id))
+
+    return render_template('index.html')

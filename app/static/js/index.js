@@ -317,16 +317,25 @@ function scrollToBottom() {
 // Stream request to backend
 async function askQuestionStream(prompt, images = [], onChunk, onComplete, onError) {
     try {
-        // Obtener el session_id de la URL o de la variable global
-        const sessionId = getCurrentSessionId();
+        // Obtener user_id y session_id
+        const userId = getUserId();
+        const sessionId = getSessionId();
 
-        if (!sessionId) {
-            onError("No session ID found. Please refresh the page.");
+        if (!userId) {
+            onError("No user ID found. Please refresh the page.");
             return;
         }
 
         // Prepare request body
-        const requestBody = { prompt };
+        const requestBody = {
+            prompt,
+            user_id: userId
+        };
+
+        // Add session_id if exists (optional - will be created if not)
+        if (sessionId) {
+            requestBody.session_id = sessionId;
+        }
 
         // Add images if present
         if (images && images.length > 0) {
@@ -337,7 +346,7 @@ async function askQuestionStream(prompt, images = [], onChunk, onComplete, onErr
             }));
         }
 
-        const response = await fetch(`/api/llm/call?session_id=${encodeURIComponent(sessionId)}`, {
+        const response = await fetch(`/api/llm/call`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -379,25 +388,35 @@ async function askQuestionStream(prompt, images = [], onChunk, onComplete, onErr
                 try {
                     const jsonStr = line.substring(6).trim();
                     const data = JSON.parse(jsonStr);
-                    
+
                     // console.log( data )
                     // console.log( data.type )
+
+                    // Capturar el evento de creación de sesión
+                    if (data.type === 'session_created') {
+                        const newSessionId = data.metadata?.session_id;
+                        if (newSessionId) {
+                            console.log("New session created:", newSessionId);
+                            updateUrlWithSessionId(newSessionId);
+                        }
+                        continue;
+                    }
 
                     // Verificar si es el evento de finalización
                     if (data.type === 'end') {
                         onComplete();
                         continue;
-                    }  
+                    }
 
                     if (data.type === 'error') {
                         onError(data.content || data.message);
                         break;
-                    }  
-                    
+                    }
+
                     onChunk(data);
                 } catch (e) {
                     console.error('Error parsing SSE data:', e, 'Line:', line);
-                
+
                 }
             }
         }
@@ -425,15 +444,22 @@ async function resetConversation() {
             currentStream.cancel();
             currentStream = null;
         }
-        
+
         // Reset streaming variables
         currentAiMessageDiv = null;
         currentAiContentDiv = null;
         currentMessageContent = '';
 
-        // Obtener el session_id actual
-        const sessionId = getCurrentSessionId();
-        
+        // Obtener user_id y session_id
+        const userId = getUserId();
+        const sessionId = getSessionId();
+
+        if (!userId) {
+            console.error("No user ID found for reset");
+            showLoading(false);
+            return;
+        }
+
         if (!sessionId) {
             console.error("No session ID found for reset");
             showLoading(false);
@@ -441,11 +467,15 @@ async function resetConversation() {
         }
 
         // Llamar al endpoint de reset
-        const response = await fetch(`/api/llm/reset?session_id=${encodeURIComponent(sessionId)}`, {
+        const response = await fetch(`/api/llm/reset`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json'
-            }
+            },
+            body: JSON.stringify({
+                user_id: userId,
+                session_id: sessionId
+            })
         });
 
         if (!response.ok) {
@@ -454,6 +484,11 @@ async function resetConversation() {
 
         const result = await response.json();
         console.log("Reset result:", result);
+
+        // Actualizar URL con el nuevo session_id
+        if (result.new_session_id) {
+            updateUrlWithSessionId(result.new_session_id);
+        }
 
         // Clear chat UI
         const messages = document.querySelectorAll('.message');
@@ -494,37 +529,68 @@ async function askQuestion(prompt) {
 
 // Utils
 
-// Helper function to get current session ID from URL
-function getCurrentSessionId() {
-    // Intentar obtener de la URL primero (ej: /chat/550e8400-e29b-41d4-a716-446655440000)
-    const pathParts = window.location.pathname.split('/');
-    const sessionIdFromUrl = pathParts[pathParts.length - 1];
-    
-    // Verificar si es un UUID válido (formato simplificado)
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    
-    if (uuidRegex.test(sessionIdFromUrl)) {
-        return sessionIdFromUrl;
+// Helper function to get current user_id from URL
+function getUserId() {
+    // URL format: /chat/user_id or /chat/user_id/session_id
+    const pathParts = window.location.pathname.split('/').filter(p => p);
+
+    // pathParts[0] should be 'chat'
+    // pathParts[1] should be user_id
+    if (pathParts.length >= 2 && pathParts[0] === 'chat') {
+        return pathParts[1];
     }
-    
-    // Si no hay en la URL, intentar de sessionStorage o variable global
-    return window.currentSessionId || sessionStorage.getItem('currentSessionId');
+
+    // Fallback to sessionStorage
+    return window.userId || sessionStorage.getItem('userId');
 }
 
-// Función para guardar el session ID (opcional, para redundancia)
-function setCurrentSessionId(sessionId) {
-    window.currentSessionId = sessionId;
-    sessionStorage.setItem('currentSessionId', sessionId);
+// Helper function to get current session_id from URL (numeric ID from Vertex AI)
+function getSessionId() {
+    // URL format: /chat/user_id/session_id
+    const pathParts = window.location.pathname.split('/').filter(p => p);
+
+    // pathParts[0] should be 'chat'
+    // pathParts[1] should be user_id
+    // pathParts[2] should be session_id (if exists)
+    if (pathParts.length >= 3 && pathParts[0] === 'chat') {
+        return pathParts[2];
+    }
+
+    // Fallback to sessionStorage
+    return window.sessionId || sessionStorage.getItem('sessionId');
 }
 
-// Llamar esta función cuando la página cargue para capturar el session ID
-function initializeSession() {
-    const sessionId = getCurrentSessionId();
+// Función para guardar user_id y session_id
+function setSessionInfo(userId, sessionId) {
+    window.userId = userId;
+    window.sessionId = sessionId;
+    sessionStorage.setItem('userId', userId);
     if (sessionId) {
-        setCurrentSessionId(sessionId);
-        console.log("Session ID initialized:", sessionId);
+        sessionStorage.setItem('sessionId', sessionId);
+    }
+}
+
+// Función para actualizar la URL con el nuevo session_id
+function updateUrlWithSessionId(sessionId) {
+    const userId = getUserId();
+    if (userId && sessionId) {
+        const newUrl = `/chat/${userId}/${sessionId}`;
+        window.history.pushState({}, '', newUrl);
+        setSessionInfo(userId, sessionId);
+        console.log("URL updated with session_id:", sessionId);
+    }
+}
+
+// Llamar esta función cuando la página cargue para capturar los IDs
+function initializeSession() {
+    const userId = getUserId();
+    const sessionId = getSessionId();
+
+    if (userId) {
+        setSessionInfo(userId, sessionId);
+        console.log("Session initialized - user_id:", userId, "session_id:", sessionId || "none (will be created)");
     } else {
-        console.warn("No session ID found in URL");
+        console.warn("No user_id found in URL");
     }
 }
 
