@@ -7,8 +7,9 @@ google-cloud-logging>=3.12.1
 #############################
 # Web Framework & Deployment
 #############################
-flask>=3.1.1
-gunicorn>=23.0.0
+flask[async]>=3.1.1
+gunicorn[gevent]>=23.0.0
+asgiref>=3.8.1
 
 ##########################
 # Database & ORM

@@ -19,36 +19,34 @@ bp = Blueprint('web', __name__)
 # ==============================
 
 @bp.route('/')
-def menu() -> Response:
+async def menu() -> Response:
     """Redirige a la URL con ID de sesión"""
     orchestrator: LLMOrchestrator = current_app.orchestrator
     
     # Crear nueva sesión
-    session_id = orchestrator.user_session_create()
+    session_id: str = await orchestrator.user_session_create()
     session['uuid'] = session_id
     
     # Redirigir a la URL con el ID de sesión
     return redirect(url_for('web.chat_with_session', session_id=session_id))
 
 @bp.route('/chat/<session_id>')
-def chat_with_session(session_id) -> Response | str:
+async def chat_with_session(session_id) -> Response | str:
     """Página de chat con ID de sesión específico"""
     orchestrator: LLMOrchestrator = current_app.orchestrator
     
     # Verificar si la sesión existe y es válida
-    if not orchestrator.user_session_exists(session_id):
+    if not await orchestrator.user_session_exists(session_id):
+        print("CREANDO SESION")
         # Si la sesión no existe, crear una nueva y redirigir
-        new_session_id = orchestrator.user_session_create()
+        new_session_id: str = await orchestrator.user_session_create()
         session['uuid'] = new_session_id
         return redirect(url_for('web.chat_with_session', session_id=new_session_id))
     
     # Actualizar la sesión Flask para mantener consistencia
     if session.get('uuid') != session_id:
         session['uuid'] = session_id
-    
-    # Actualizar timestamp de actividad
-    orchestrator.get_user_session(session_id)
-    
+        
     return render_template('index.html')
 
 @bp.route('/chat')

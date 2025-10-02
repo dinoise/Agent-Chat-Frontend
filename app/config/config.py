@@ -8,7 +8,7 @@ class Config:
     """Configuraciones comunes"""
     FLASK_ENV: str = getenv("FLASK_ENV", "dev")
     PROJECT_ID: str | None = getenv("GOOGLE_CLOUD_PROJECT")
-    LOCATION: str = getenv("LOCATION", "us-central1")
+    LOCATION: str = getenv("GOOGLE_CLOUD_LOCATION", "us-central1")
 
     AGENT_ENGINE_ID: str | None = getenv("AGENT_ENGINE_ID")
     

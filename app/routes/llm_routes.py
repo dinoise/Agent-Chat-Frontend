@@ -1,11 +1,14 @@
 import json
 import time
 import base64
+import asyncio
+import logging
 from typing import Generator, Any
 from flask import Blueprint, jsonify, request, session, current_app, Response, stream_with_context
 from http import HTTPStatus
 from llm_orchestrator import LLMOrchestrator
 
+logger = logging.getLogger(__name__)
 bp = Blueprint('llm', __name__, url_prefix='/api/llm')
 
 @bp.route('/call', methods=['POST'])
@@ -13,7 +16,7 @@ def handle_response():
     json_data = request.get_json()
     if not json_data:
         return jsonify({"error": "No data"}), HTTPStatus.BAD_REQUEST
-        
+
     prompt = json_data.get("prompt", "")
     images_data = json_data.get("images", [])
 
@@ -55,36 +58,69 @@ def handle_response():
                 continue
 
     @stream_with_context
-    def generate() -> Generator[str, Any, None]:
+    def generate():
+        # Crear event loop para manejar async en contexto síncrono de Flask
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+
         try:
-            # Procesar el mensaje y streamear eventos (con soporte para imágenes)
-            for event in orchestrator.process_message_stream(session_id, prompt, processed_images):
-                yield f"data: {json.dumps(event)}\n\n"
-            
-            # Señal de finalización
-            yield "data: {\"type\": \"end\"}\n\n"
-            
+            async def async_generator():
+                try:
+                    async for event in orchestrator.process_message_stream(session_id, prompt, processed_images):
+                        yield f"data: {json.dumps(event)}\n\n"
+
+                    # Señal de finalización
+                    yield "data: {\"type\": \"end\"}\n\n"
+
+                except Exception as e:
+                    logger.error(f"Error en async_generator: {e}", exc_info=True)
+                    error_event = {
+                        "type": "error",
+                        "content": "Lo siento, ocurrió un error al procesar tu mensaje",
+                        "metadata": {"error": str(e)}
+                    }
+                    yield f"data: {json.dumps(error_event)}\n\n"
+
+            # Ejecutar async generator en el event loop
+            async_gen = async_generator()
+            while True:
+                try:
+                    chunk = loop.run_until_complete(async_gen.__anext__())
+                    yield chunk
+                except StopAsyncIteration:
+                    break
+
         except Exception as e:
+            logger.error(f"Error en generate: {e}", exc_info=True)
             error_event = {
                 "type": "error",
-                "content": "Lo siento, ocurrió un error al procesar tu mensaje",
+                "content": "Error crítico en streaming",
                 "metadata": {"error": str(e)}
             }
             yield f"data: {json.dumps(error_event)}\n\n"
-    
+        finally:
+            loop.close()
+
     return Response(generate(), mimetype='text/event-stream')
 
 @bp.route('/reset', methods=['POST'])
 def reset_conversation():
     # Obtener session_id de la URL o de la sesión Flask
     session_id = request.args.get('session_id') or session.get('uuid')
-    
+
     if not session_id:
         return jsonify({"error": "Session ID required"}), HTTPStatus.BAD_REQUEST
-    
+
     orchestrator: LLMOrchestrator = current_app.orchestrator
-    orchestrator.user_session_reset(session_id)
-    
+
+    # Ejecutar reset async usando event loop
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        loop.run_until_complete(orchestrator.user_session_reset(session_id))
+    finally:
+        loop.close()
+
     return jsonify({"status": "conversation reset", "session_id": session_id}), HTTPStatus.OK
 
 @bp.route('/session/stats', methods=['GET'])
