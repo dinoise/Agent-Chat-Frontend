@@ -5,9 +5,11 @@ import logging
 import vertexai
 
 from typing import Any, Dict, Optional, List, Any
-from .session_manager import SessionManager
 from collections.abc import AsyncGenerator
 from google.adk.events import Event, EventActions
+from google.adk.sessions.session import Session
+
+from .session_manager import SessionManager
 
 logger = logging.getLogger(__name__)
 
@@ -121,7 +123,7 @@ class LLMOrchestrator:
             logger.error(f"Error reseteando sesión {session_id}: {e}")
             raise
 
-    async def user_session_create(self, user_id: str) -> tuple[str, Any]:
+    async def user_session_create(self, user_id: str) -> tuple[str, Session]:
         """
         Crea una nueva sesión en Vertex AI y devuelve (session_id numérico, session_object).
 
@@ -406,7 +408,7 @@ class LLMOrchestrator:
         session_id: str,
         user_input: str,
         images: Optional[List[Dict[str, Any]]] = None
-    ) -> AsyncGenerator[dict[str, str], None]:
+    ) -> AsyncGenerator[dict[str, str | dict[str, str]], Any]:
         """
         Envía un mensaje al agente ADK y streamea eventos en tiempo real, soportando múltiples imágenes.
 
@@ -514,7 +516,6 @@ class LLMOrchestrator:
                     'user_language': 'es',  # Ejemplo: idioma del usuario
                     'user_timezone': 'America/Mexico_City',  # Ejemplo: zona horaria
                     'last_interaction_time': time.time(),  # Timestamp última interacción
-                    'message_count': 1  # Contador de mensajes (deberías incrementarlo)
                 }
 
                 # Actualizar el estado de la sesión con la metadata

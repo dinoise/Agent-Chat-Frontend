@@ -1,7 +1,8 @@
 # ===================================
 # Module and Service Imports
 # ===================================
-from flask import Blueprint, render_template, current_app, session, redirect, url_for, request
+import uuid
+from flask import Blueprint, render_template, current_app, session, redirect, url_for
 from werkzeug import Response
 
 # ===================================
@@ -21,8 +22,6 @@ bp = Blueprint('web', __name__)
 @bp.route('/')
 async def menu() -> Response:
     """Redirige a la URL con user_id"""
-    import uuid
-
     # Generar user_id único para este usuario
     user_id = str(uuid.uuid4())
     session['user_id'] = user_id
@@ -32,11 +31,29 @@ async def menu() -> Response:
 
 @bp.route('/chat/<user_id>')
 async def chat(user_id) -> Response | str:
-    """Página de chat sin session_id específico (se creará con el primer mensaje)"""
+    """Página de chat - verifica sesiones activas o crea una nueva"""
+    orchestrator: LLMOrchestrator = current_app.orchestrator
+
     # Guardar user_id en sesión Flask
     session['user_id'] = user_id
 
-    return render_template('index.html')
+    # Intentar obtener sesiones existentes del usuario
+    sessions = await orchestrator.session_manager.list_sessions(user_id)
+
+    if sessions and len(sessions) > 0:
+        # Usuario tiene sesiones activas - usar la más reciente
+        most_recent_session = sessions[0] # Tomando la más reciente
+        session_id = most_recent_session.id if hasattr(most_recent_session, 'id') else None
+
+        if session_id:
+            print(f"Usuario {user_id} tiene sesión activa: {session_id}")
+            return redirect(url_for('web.chat_with_session', user_id=user_id, session_id=session_id))
+
+    # No hay sesiones activas - crear una nueva
+    print(f"Usuario {user_id} no tiene sesiones activas, creando nueva...")
+    session_id, _ = await orchestrator.user_session_create(user_id)
+
+    return redirect(url_for('web.chat_with_session', user_id=user_id, session_id=session_id))
 
 @bp.route('/chat/<user_id>/<session_id>')
 async def chat_with_session(user_id, session_id) -> Response | str:

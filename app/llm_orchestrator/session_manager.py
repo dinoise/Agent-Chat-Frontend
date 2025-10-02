@@ -1,8 +1,9 @@
 import logging
+
 from typing import Dict, Any, Optional, List
 from google.adk.sessions.base_session_service import ListSessionsResponse
-import vertexai
 from google.adk.sessions import VertexAiSessionService
+from google.adk.sessions.session import Session
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +36,7 @@ class SessionManager:
         self,
         user_id: str,
         initial_state: Optional[Dict[str, Any]] = None
-    ) -> tuple[str, Any]:
+    ) -> tuple[str, Session]:
         """
         Crea una nueva sesión en Vertex AI
 
@@ -57,7 +58,7 @@ class SessionManager:
 
             logger.info(f"Creando sesión para user_id: {user_id}")
 
-            session = await self.session_service.create_session(
+            session: Session = await self.session_service.create_session(
                 app_name=self.app_name,
                 user_id=user_id,
                 state=initial_state
@@ -69,7 +70,6 @@ class SessionManager:
             logger.info(f"Sesión creada exitosamente - user_id: {user_id}, session_id: {session_id}")
 
             return session_id, session
-
         except Exception as e:
             logger.error(f"Error creando sesión para user_id {user_id}: {e}", exc_info=True)
             raise
