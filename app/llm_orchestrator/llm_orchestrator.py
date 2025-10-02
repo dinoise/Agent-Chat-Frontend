@@ -4,7 +4,7 @@ import base64
 import logging
 import vertexai
 
-from typing import Any, Dict, Optional, List, Generator, Any
+from typing import Any, Dict, Optional, List, Any
 from .session_manager import SessionManager
 from collections.abc import AsyncGenerator
 from google.adk.events import Event, EventActions
