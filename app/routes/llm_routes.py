@@ -1,9 +1,10 @@
 import json
-import time
 import base64
 import asyncio
 import logging
-from typing import Generator, Any
+
+from asyncio.tasks import Task
+from typing import Any
 from flask import Blueprint, jsonify, request, session, current_app, Response, stream_with_context
 from http import HTTPStatus
 from llm_orchestrator import LLMOrchestrator
@@ -12,13 +13,13 @@ logger = logging.getLogger(__name__)
 bp = Blueprint('llm', __name__, url_prefix='/api/llm')
 
 @bp.route('/call', methods=['POST'])
-def handle_response():
+def handle_response() -> tuple[Response, HTTPStatus] | Response:
     json_data = request.get_json()
     if not json_data:
         return jsonify({"error": "No data"}), HTTPStatus.BAD_REQUEST
 
-    prompt = json_data.get("prompt", "")
-    images_data = json_data.get("images", [])
+    prompt: str = json_data.get("prompt", "")
+    images_data: list = json_data.get("images", [])
 
     # Validar que al menos tenemos texto o imágenes
     if not prompt and not images_data:
@@ -121,7 +122,7 @@ def handle_response():
     return Response(generate(), mimetype='text/event-stream')
 
 @bp.route('/reset', methods=['POST'])
-def reset_conversation():
+def reset_conversation() -> tuple[Response, HTTPStatus]:
     json_data = request.get_json() or {}
 
     # Obtener user_id y session_id
@@ -163,7 +164,7 @@ def reset_conversation():
     }), HTTPStatus.OK
 
 @bp.route('/session/stats', methods=['GET'])
-def get_session_stats():
+def get_session_stats() -> tuple[Response, HTTPStatus]:
     """
     Endpoint para obtener estadísticas de sesiones.
 
@@ -175,10 +176,10 @@ def get_session_stats():
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
     # Ejecutar async
-    loop = asyncio.new_event_loop()
+    loop: asyncio.AbstractEventLoop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
-        stats = loop.run_until_complete(
+        stats: dict[str, Any] = loop.run_until_complete(
             orchestrator.get_session_stats()
         )
         loop.run_until_complete(asyncio.sleep(0.5))
@@ -194,7 +195,7 @@ def get_session_stats():
     return jsonify(stats), HTTPStatus.OK
 
 @bp.route('/session/state/<user_id>/<session_id>', methods=['GET'])
-def get_session_state(user_id, session_id):
+def get_session_state(user_id, session_id) -> tuple[Response, HTTPStatus]:
     """
     Endpoint de debug para ver el estado (state) de una sesión.
 
@@ -206,7 +207,7 @@ def get_session_state(user_id, session_id):
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
     # Obtener sesión usando event loop
-    loop = asyncio.new_event_loop()
+    loop: asyncio.AbstractEventLoop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
         remote_session = loop.run_until_complete(
@@ -215,7 +216,7 @@ def get_session_state(user_id, session_id):
         loop.run_until_complete(asyncio.sleep(0.5))
     finally:
         # Cancelar tareas pendientes
-        pending = asyncio.all_tasks(loop)
+        pending: set[Task[Any]] = asyncio.all_tasks(loop)
         if pending:
             for task in pending:
                 task.cancel()
@@ -241,7 +242,7 @@ def get_session_state(user_id, session_id):
     return jsonify(session_info), HTTPStatus.OK
 
 @bp.route('/session/cleanup', methods=['POST'])
-def cleanup_sessions():
+def cleanup_sessions() -> tuple[Response, HTTPStatus]:
     """
     Endpoint legacy para limpiar sesiones.
 
