@@ -1,30 +1,30 @@
 ##########################
 # Google Cloud SDKs
 ##########################
-google-cloud-secret-manager==2.23.0
-google-cloud-logging==3.10.0
+google-cloud-secret-manager>=2.24.0
+google-cloud-logging>=3.12.1
 
 #############################
 # Web Framework & Deployment
 #############################
-flask==3.1.1
-gunicorn==23.0.0
+flask>=3.1.1
+gunicorn>=23.0.0
 
 ##########################
 # Database & ORM
 ##########################
-flask-sqlalchemy==3.1.1
-psycopg2-binary==2.9.10
+flask-sqlalchemy>=3.1.2
+psycopg2-binary>=3.2.10
 
 ##################
 # Utilities
 ##################
-pytz==2025.2
-python-dotenv==1.1.1
+pytz>=2025.2
+python-dotenv>=1.1.1
 
 ##################
 # Security
 ##################
-cryptography==44.0.3
+cryptography>=44.0.3
 
 protobuf>=5.0,<7.0
