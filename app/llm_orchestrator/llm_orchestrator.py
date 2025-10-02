@@ -7,6 +7,7 @@ import vertexai
 from typing import Any, Dict, Optional, List, Generator, Any
 from .session_manager import SessionManager
 from collections.abc import AsyncGenerator
+from google.adk.events import Event, EventActions
 
 logger = logging.getLogger(__name__)
 
@@ -167,25 +168,120 @@ class LLMOrchestrator:
 
         return len(expired_sessions)
 
-    def get_session_stats(self) -> Dict[str, Any]:
-        """Obtiene estadísticas de las sesiones en cache local"""
+    async def get_session_stats(self, include_vertex_ai: bool = True) -> Dict[str, Any]:
+        """
+        Obtiene estadísticas completas de sesiones (cache local + Vertex AI).
+
+        Args:
+            include_vertex_ai: Si True, incluye estadísticas de todas las sesiones en Vertex AI
+
+        Returns:
+            Dict con estadísticas de cache local y opcionalmente Vertex AI
+        """
         current_time = time.time()
         active_sessions = 0
         expired_sessions = 0
 
+        # Estadísticas del cache local
         for session_data in self._user_sessions_cache.values():
             if current_time - session_data['last_activity'] > self.session_timeout:
                 expired_sessions += 1
             else:
                 active_sessions += 1
 
-        return {
-            'total_sessions_in_cache': len(self._user_sessions_cache),
-            'active_sessions': active_sessions,
-            'expired_sessions': expired_sessions,
-            'session_timeout_minutes': self.session_timeout / 60
+        stats = {
+            'cache': {
+                'total_sessions_in_cache': len(self._user_sessions_cache),
+                'active_sessions_in_cache': active_sessions,
+                'expired_sessions_in_cache': expired_sessions,
+                'session_timeout_minutes': self.session_timeout / 60
+            }
         }
-        
+
+        # Opcionalmente obtener stats de Vertex AI
+        if include_vertex_ai:
+            try:
+                # Obtener todas las sesiones de todos los usuarios en cache
+                all_vertex_sessions = []
+                user_sessions_by_user = {}
+
+                for session_id in self._user_sessions_cache.keys():
+                    try:
+                        sessions = await self.session_manager.list_sessions(user_id=session_id)
+                        all_vertex_sessions.extend(sessions)
+                        user_sessions_by_user[session_id] = len(sessions)
+                    except Exception as e:
+                        logger.warning(f"No se pudieron obtener sesiones para user {session_id}: {e}")
+
+                # Calcular estadísticas de Vertex AI
+                stats['vertex_ai'] = {
+                    'total_sessions_in_vertex': len(all_vertex_sessions),
+                    'users_with_sessions': len(user_sessions_by_user),
+                    'avg_sessions_per_user': (
+                        sum(user_sessions_by_user.values()) / len(user_sessions_by_user)
+                        if user_sessions_by_user else 0
+                    ),
+                    'sessions_by_user': user_sessions_by_user
+                }
+
+                # Analizar estados de sesiones
+                if all_vertex_sessions:
+                    session_states = []
+                    for sess in all_vertex_sessions:
+                        if hasattr(sess, 'state') and sess.state:
+                            session_states.append(sess.state)
+
+                    stats['vertex_ai']['sessions_with_state'] = len(session_states)
+                    stats['vertex_ai']['sessions_without_state'] = len(all_vertex_sessions) - len(session_states)
+
+            except Exception as e:
+                logger.error(f"Error obteniendo stats de Vertex AI: {e}", exc_info=True)
+                stats['vertex_ai'] = {
+                    'error': str(e),
+                    'available': False
+                }
+
+        return stats
+
+    async def _update_session_state(
+        self,
+        remote_session: Any,
+        state_delta: Dict[str, Any]
+    ) -> None:
+        """
+        Actualiza el estado de la sesión con metadata adicional usando state_delta.
+
+        IMPORTANTE: Esto NO es necesario para mantener el contexto de la conversación.
+        Solo usar para metadata adicional (preferencias, métricas, info de negocio).
+
+        Args:
+            remote_session: Objeto Session de Vertex AI
+            state_delta: Diccionario con cambios de estado a aplicar
+        """
+        try:
+            # Crear evento con actions que contiene el state_delta
+            actions_with_update = EventActions(state_delta=state_delta)
+
+            # Crear un evento del sistema con el state_delta
+            system_event = Event(
+                invocation_id=str(uuid.uuid4()),  # ID único para este evento
+                author="system",  # Autor del evento
+                actions=actions_with_update,  # Acciones con el state_delta
+                timestamp=time.time()  # Timestamp del evento
+            )
+
+            # Append el evento a la sesión usando session_service
+            await self.session_manager.session_service.append_event(
+                remote_session,
+                system_event
+            )
+
+            logger.info(f"Estado de sesión actualizado con keys: {list(state_delta.keys())}")
+
+        except Exception as e:
+            logger.error(f"Error actualizando estado de sesión: {e}", exc_info=True)
+            # No propagar el error - la conversación puede continuar sin metadata adicional
+
     def _extract_response_text(self, response_events):
         """Extrae texto de respuesta y busca imágenes en los eventos"""
         response_text = ""
@@ -394,17 +490,8 @@ class LLMOrchestrator:
                 "role": "user"
             }
 
-            # Estado delta para mantener contexto
-            state_delta = {
-                'last_message': user_input[:100] if user_input else '',  # Primeros 100 chars
-                'last_message_time': time.time(),
-                'message_count': 1  # Podrías incrementar esto
-            }
-
             # remote_session es un objeto Session, no un dict
             session_vertex_id = remote_session.id if hasattr(remote_session, 'id') else None
-
-            print(f"session_vertex_id {session_vertex_id}")
 
             # Streamear eventos del agente remoto con el mensaje multimodal
             logger.info(f"Enviando query a Agent Engine con session_id: {session_vertex_id}")
@@ -417,6 +504,25 @@ class LLMOrchestrator:
                 processed_event = self._process_single_event(event)
                 if processed_event:
                     yield processed_event
+
+            # ========== EJEMPLO DE STATE DELTA (OPCIONAL) ==========
+            # Actualizar metadata adicional de la sesión DESPUÉS del stream
+            # Esto NO es necesario para mantener el contexto de conversación
+            # Solo usar para guardar información adicional como:
+            # - Preferencias de usuario
+            # - Métricas de la conversación
+            # - Información de negocio
+
+            state_delta = {
+                'user_language': 'es',  # Ejemplo: idioma del usuario
+                'user_timezone': 'America/Mexico_City',  # Ejemplo: zona horaria
+                'last_interaction_time': time.time(),  # Timestamp última interacción
+                'message_count': 1  # Contador de mensajes (deberías incrementarlo)
+            }
+
+            # Actualizar el estado de la sesión con la metadata
+            await self._update_session_state(remote_session, state_delta)
+            # ========================================================
 
         except Exception as e:
             logger.error(f"Error en process_message_stream: {e}")

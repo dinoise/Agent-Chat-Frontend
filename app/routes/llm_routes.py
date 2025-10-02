@@ -125,16 +125,75 @@ def reset_conversation():
 
 @bp.route('/session/stats', methods=['GET'])
 def get_session_stats():
-    """Endpoint para obtener estadísticas de sesiones (útil para debugging)"""
+    """
+    Endpoint para obtener estadísticas completas de sesiones.
+
+    Query params:
+        include_vertex_ai: bool (default=true) - Incluir stats de Vertex AI
+
+    Returns:
+        JSON con estadísticas de cache local y Vertex AI
+    """
     orchestrator: LLMOrchestrator = current_app.orchestrator
-    stats = orchestrator.get_session_stats()
-    
+
+    # Obtener parámetro para incluir Vertex AI stats
+    include_vertex_ai = request.args.get('include_vertex_ai', 'true').lower() == 'true'
+
+    # Ejecutar async
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        stats = loop.run_until_complete(
+            orchestrator.get_session_stats(include_vertex_ai=include_vertex_ai)
+        )
+    finally:
+        loop.close()
+
     return jsonify(stats), HTTPStatus.OK
+
+@bp.route('/session/state/<session_id>', methods=['GET'])
+def get_session_state(session_id):
+    """
+    Endpoint de debug para ver el estado (state) de una sesión.
+
+    Útil para verificar que state_delta se está guardando correctamente.
+
+    Returns:
+        JSON con el estado completo de la sesión
+    """
+    orchestrator: LLMOrchestrator = current_app.orchestrator
+
+    # Obtener sesión usando event loop
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        remote_session = loop.run_until_complete(
+            orchestrator.get_user_session(session_id)
+        )
+    finally:
+        loop.close()
+
+    if not remote_session:
+        return jsonify({
+            "error": "Session not found",
+            "session_id": session_id
+        }), HTTPStatus.NOT_FOUND
+
+    # Extraer información del objeto Session
+    session_info = {
+        "session_id": remote_session.id if hasattr(remote_session, 'id') else None,
+        "user_id": remote_session.user_id if hasattr(remote_session, 'user_id') else None,
+        "state": remote_session.state if hasattr(remote_session, 'state') else {},
+        "last_update_time": remote_session.last_update_time if hasattr(remote_session, 'last_update_time') else None,
+        "app_name": remote_session.app_name if hasattr(remote_session, 'app_name') else None,
+    }
+
+    return jsonify(session_info), HTTPStatus.OK
 
 @bp.route('/session/cleanup', methods=['POST'])
 def cleanup_sessions():
     """Endpoint para limpiar sesiones expiradas manualmente"""
-    orchestrator = current_app.orchestrator
+    orchestrator: LLMOrchestrator = current_app.orchestrator
     cleaned_count = orchestrator.cleanup_expired_sessions()
     
     return jsonify({
