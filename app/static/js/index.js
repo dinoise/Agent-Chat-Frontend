@@ -85,7 +85,7 @@ sendButton.addEventListener('click', async (e) => {
 messageInput.addEventListener('keypress', async (e) => {
     if (e.key === 'Enter' && (messageInput.value.trim() !== '' || selectedImages.length > 0)) {
 
-        console.log( selectedImages )
+        // console.log( selectedImages )
         await submitMessage();
     }
 });
@@ -369,7 +369,7 @@ async function askQuestionStream(prompt, images = [], onChunk, onComplete, onErr
             // Mantener la última línea incompleta en el buffer
             buffer = lines.pop() || '';
             
-            console.log("----------")
+            // console.log("----------")
 
             for (const line of lines) {
                 if (line.trim() === '') continue; // Línea vacía
@@ -380,8 +380,8 @@ async function askQuestionStream(prompt, images = [], onChunk, onComplete, onErr
                     const jsonStr = line.substring(6).trim();
                     const data = JSON.parse(jsonStr);
                     
-                    console.log( data )
-                    console.log( data.type )
+                    // console.log( data )
+                    // console.log( data.type )
 
                     // Verificar si es el evento de finalización
                     if (data.type === 'end') {
