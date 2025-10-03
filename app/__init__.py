@@ -8,6 +8,12 @@ from llm_orchestrator import LLMOrchestrator
 
 # Aux libraries
 from os import environ
+import logging
+
+# Suprimir warnings informativos de Google Gen AI SDK
+# Estos warnings son generados por el ADK framework cuando procesa respuestas
+# que incluyen thought_signature y function_call, lo cual es normal
+logging.getLogger('google.genai.types').setLevel(logging.ERROR)
 
 def create_app(config_name) -> Flask:
     app = Flask(__name__)
