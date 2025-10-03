@@ -98,26 +98,44 @@ def handle_response() -> tuple[Response, HTTPStatus] | Response:
             }
             yield f"data: {json.dumps(error_event)}\n\n"
         finally:
-            # Dar tiempo para que httpx y genai clients cierren sus conexiones
+            # Limpieza del event loop
             try:
-                # Esperar para que Gen AI client complete operaciones pendientes
-                loop.run_until_complete(asyncio.sleep(0.5))
+                # 1. Dar tiempo a las tareas asíncronas para completarse naturalmente
+                loop.run_until_complete(asyncio.sleep(0.1))
 
-                # Cancelar tareas pendientes conocidas
+                # 2. Recolectar todas las tareas pendientes
                 pending = asyncio.all_tasks(loop)
+
                 if pending:
-                    logger.debug(f"Cancelando {len(pending)} tareas pendientes en /call")
-                    for task in pending:
-                        task.cancel()
-                    # Procesar cancelaciones
-                    loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+                    logger.debug(f"Finalizando {len(pending)} tareas pendientes en /call")
+
+                    # 3. Dar una última oportunidad a las tareas de completarse
+                    done, still_pending = loop.run_until_complete(
+                        asyncio.wait(pending, timeout=0.5)
+                    )
+
+                    # 4. Cancelar solo las tareas que aún están pendientes
+                    if still_pending:
+                        logger.debug(f"Cancelando {len(still_pending)} tareas que no completaron")
+                        for task in still_pending:
+                            task.cancel()
+
+                        # 5. Procesar las cancelaciones de manera segura
+                        loop.run_until_complete(
+                            asyncio.gather(*still_pending, return_exceptions=True)
+                        )
+
+                # 6. Una pausa final antes de cerrar
+                loop.run_until_complete(asyncio.sleep(0.1))
+
             except Exception as cleanup_error:
-                logger.warning(f"Error during loop cleanup in /call: {cleanup_error}")
+                logger.warning(f"Error durante limpieza del loop en /call: {cleanup_error}")
             finally:
-                # NO cerrar el loop - dejarlo para garbage collection
-                # Esto evita "Event loop is closed" de tareas en background del Gen AI client
-                # El loop será limpiado por el GC cuando ya no haya referencias
-                pass
+                # 7. Cerrar el loop de manera controlada
+                try:
+                    loop.close()
+                except Exception as close_error:
+                    logger.warning(f"Error cerrando loop: {close_error}")
 
     return Response(generate(), mimetype='text/event-stream')
 
@@ -142,16 +160,28 @@ def reset_conversation() -> tuple[Response, HTTPStatus]:
     asyncio.set_event_loop(loop)
     try:
         new_session_id, _ = loop.run_until_complete(orchestrator.user_session_reset(user_id, session_id))
-        loop.run_until_complete(asyncio.sleep(0.5))
+        # Dar tiempo a las tareas de completarse
+        loop.run_until_complete(asyncio.sleep(0.1))
     finally:
-        # Cancelar tareas pendientes
-        pending = asyncio.all_tasks(loop)
-        if pending:
-            for task in pending:
-                task.cancel()
-            loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-        # NO cerrar el loop - dejarlo para garbage collection
-        # Evita "Event loop is closed" de tareas en background
+        # Limpieza segura del event loop
+        try:
+            pending = asyncio.all_tasks(loop)
+            if pending:
+                done, still_pending = loop.run_until_complete(
+                    asyncio.wait(pending, timeout=0.5)
+                )
+                if still_pending:
+                    for task in still_pending:
+                        task.cancel()
+                    loop.run_until_complete(asyncio.gather(*still_pending, return_exceptions=True))
+            loop.run_until_complete(asyncio.sleep(0.1))
+        except Exception as cleanup_error:
+            logger.warning(f"Error durante limpieza en /reset: {cleanup_error}")
+        finally:
+            try:
+                loop.close()
+            except Exception as close_error:
+                logger.warning(f"Error cerrando loop en /reset: {close_error}")
 
     # Actualizar session_id en sesión Flask
     session['session_id'] = new_session_id
@@ -182,15 +212,27 @@ def get_session_stats() -> tuple[Response, HTTPStatus]:
         stats: dict[str, Any] = loop.run_until_complete(
             orchestrator.get_session_stats()
         )
-        loop.run_until_complete(asyncio.sleep(0.5))
+        loop.run_until_complete(asyncio.sleep(0.1))
     finally:
-        # Cancelar tareas pendientes
-        pending = asyncio.all_tasks(loop)
-        if pending:
-            for task in pending:
-                task.cancel()
-            loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-        # NO cerrar el loop - dejarlo para garbage collection
+        # Limpieza segura del event loop
+        try:
+            pending = asyncio.all_tasks(loop)
+            if pending:
+                done, still_pending = loop.run_until_complete(
+                    asyncio.wait(pending, timeout=0.5)
+                )
+                if still_pending:
+                    for task in still_pending:
+                        task.cancel()
+                    loop.run_until_complete(asyncio.gather(*still_pending, return_exceptions=True))
+            loop.run_until_complete(asyncio.sleep(0.1))
+        except Exception as cleanup_error:
+            logger.warning(f"Error durante limpieza en /session/stats: {cleanup_error}")
+        finally:
+            try:
+                loop.close()
+            except Exception as close_error:
+                logger.warning(f"Error cerrando loop en /session/stats: {close_error}")
 
     return jsonify(stats), HTTPStatus.OK
 
@@ -213,15 +255,27 @@ def get_session_state(user_id, session_id) -> tuple[Response, HTTPStatus]:
         remote_session = loop.run_until_complete(
             orchestrator.get_user_session(user_id, session_id)
         )
-        loop.run_until_complete(asyncio.sleep(0.5))
+        loop.run_until_complete(asyncio.sleep(0.1))
     finally:
-        # Cancelar tareas pendientes
-        pending: set[Task[Any]] = asyncio.all_tasks(loop)
-        if pending:
-            for task in pending:
-                task.cancel()
-            loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-        # NO cerrar el loop - dejarlo para garbage collection
+        # Limpieza segura del event loop
+        try:
+            pending: set[Task[Any]] = asyncio.all_tasks(loop)
+            if pending:
+                done, still_pending = loop.run_until_complete(
+                    asyncio.wait(pending, timeout=0.5)
+                )
+                if still_pending:
+                    for task in still_pending:
+                        task.cancel()
+                    loop.run_until_complete(asyncio.gather(*still_pending, return_exceptions=True))
+            loop.run_until_complete(asyncio.sleep(0.1))
+        except Exception as cleanup_error:
+            logger.warning(f"Error durante limpieza en /session/state: {cleanup_error}")
+        finally:
+            try:
+                loop.close()
+            except Exception as close_error:
+                logger.warning(f"Error cerrando loop en /session/state: {close_error}")
 
     if not remote_session:
         return jsonify({
