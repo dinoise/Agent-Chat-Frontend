@@ -479,24 +479,27 @@ class LLMOrchestrator:
                 if processed_event:
                     yield processed_event
 
-            # ========== EJEMPLO DE STATE DELTA (OPCIONAL) ==========
+            # ========== EJEMPLO DE STATE DELTA (OPCIONAL) - COMENTADO ==========
             # Actualizar metadata adicional de la sesión DESPUÉS del stream
             # Esto NO es necesario para mantener el contexto de conversación
             # Solo usar para guardar información adicional como:
             # - Preferencias de usuario
             # - Métricas de la conversación
             # - Información de negocio
+            #
+            # NOTA: Esto genera warnings en Vertex AI porque "system" no es un agente reconocido
+            # Si necesitas guardar metadata, usa el state de las tools en lugar de eventos system
 
-            if remote_session:  # Solo actualizar si la sesión existe
-                state_delta = {
-                    'user_language': 'es',  # Ejemplo: idioma del usuario
-                    'user_timezone': 'America/Mexico_City',  # Ejemplo: zona horaria
-                    'last_interaction_time': time.time(),  # Timestamp última interacción
-                }
-
-                # Actualizar el estado de la sesión con la metadata
-                await self._update_session_state(remote_session, state_delta)
-            # ========================================================
+            # if remote_session:  # Solo actualizar si la sesión existe
+            #     state_delta = {
+            #         'user_language': 'es',  # Ejemplo: idioma del usuario
+            #         'user_timezone': 'America/Mexico_City',  # Ejemplo: zona horaria
+            #         'last_interaction_time': time.time(),  # Timestamp última interacción
+            #     }
+            #
+            #     # Actualizar el estado de la sesión con la metadata
+            #     await self._update_session_state(remote_session, state_delta)
+            # ===================================================================
 
         except Exception as e:
             logger.error(f"Error en process_message_stream: {e}")
