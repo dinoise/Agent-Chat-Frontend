@@ -548,12 +548,10 @@ async function resetConversation() {
             updateUrlWithSessionId(result.new_session_id);
         }
 
-        // Clear chat UI (including load more button)
+        // Clear chat UI (remove all messages)
         const messages = document.querySelectorAll('.message');
-        messages.forEach((msg, index) => {
-            if (index !== messages.length - 1) {
-                msg.remove();
-            }
+        messages.forEach(msg => {
+            msg.remove();
         });
 
         // Remove load more button if exists
