@@ -350,7 +350,8 @@ def get_raw_conversation_history(user_id: str, session_id: str) -> tuple[Respons
                         'has_text': hasattr(part, 'text') and part.text is not None,
                         'has_function_call': hasattr(part, 'function_call') and part.function_call is not None,
                         'has_function_response': hasattr(part, 'function_response') and part.function_response is not None,
-                        'has_image': hasattr(part, 'inline_data') or hasattr(part, 'image'),
+                        'has_inline_data': hasattr(part, 'inline_data') and part.inline_data is not None,
+                        'has_file_data': hasattr(part, 'file_data') and part.file_data is not None,
                     }
 
                     # Agregar detalles si existen
@@ -364,6 +365,26 @@ def get_raw_conversation_history(user_id: str, session_id: str) -> tuple[Respons
                     if part_info['has_function_response']:
                         fr = part.function_response
                         part_info['function_response_name'] = getattr(fr, 'name', 'unknown')
+
+                    # Investigar estructura de imágenes
+                    if part_info['has_inline_data']:
+                        inline = part.inline_data
+                        data = getattr(inline, 'data', None)
+                        part_info['image_info'] = {
+                            'mime_type': getattr(inline, 'mime_type', 'unknown'),
+                            'has_data': hasattr(inline, 'data') and inline.data is not None,
+                            'data_type': str(type(data).__name__),
+                            'data_length': len(data) if data else 0,
+                            'is_bytes': isinstance(data, bytes),
+                            'is_base64_string': isinstance(data, str)
+                        }
+
+                    if part_info['has_file_data']:
+                        file = part.file_data
+                        part_info['file_info'] = {
+                            'mime_type': getattr(file, 'mime_type', 'unknown'),
+                            'file_uri': getattr(file, 'file_uri', None)
+                        }
 
                     event_dict['content_parts'].append(part_info)
 

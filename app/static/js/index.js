@@ -675,9 +675,10 @@ async function loadConversationHistory(beforeEventId = null) {
                 const msg = data.messages[i];
                 const role = msg.role === 'user' ? 'human' : 'ai';
                 const content = msg.content || '';
+                const images = msg.images || [];
 
                 // Agregar mensaje al inicio del chat (después del botón de "load more")
-                addMessageToHistory(role, content, msg.event_id);
+                addMessageToHistory(role, content, msg.event_id, images);
             }
 
             // El mensaje más antiguo es el primero del array
@@ -714,7 +715,7 @@ async function loadConversationHistory(beforeEventId = null) {
 }
 
 // Agregar mensaje al historial (al inicio del chat)
-function addMessageToHistory(sender, content, eventId) {
+function addMessageToHistory(sender, content, eventId, images = []) {
     const messageDiv = document.createElement('div');
     messageDiv.className = `message ${sender}`;
     messageDiv.dataset.eventId = eventId;
@@ -732,6 +733,30 @@ function addMessageToHistory(sender, content, eventId) {
     const contentDiv = document.createElement('div');
     contentDiv.className = 'message-content';
 
+    // Add images if present
+    if (images && images.length > 0) {
+        const imagesContainer = document.createElement('div');
+        imagesContainer.className = 'user-images-container';
+
+        images.forEach(image => {
+            const imgDiv = document.createElement('div');
+            imgDiv.className = 'user-image';
+
+            const img = document.createElement('img');
+            img.src = `data:${image.mime_type};base64,${image.data}`;
+            img.alt = 'Uploaded image';
+            img.style.maxWidth = '200px';
+            img.style.borderRadius = '8px';
+            img.style.margin = '4px';
+
+            imgDiv.appendChild(img);
+            imagesContainer.appendChild(imgDiv);
+        });
+
+        contentDiv.appendChild(imagesContainer);
+    }
+
+    // Add text content if present
     if (content) {
         const textDiv = document.createElement('div');
         if (sender === 'ai') {
