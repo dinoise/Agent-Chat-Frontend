@@ -79,6 +79,17 @@ class LLMOrchestrator:
         session = await self.get_user_session(user_id, session_id)
         return session is not None
         
+    async def get_conversation_history(self, user_id: str, session_id: str) -> List[Dict[str, Any]]:
+        session_exists: bool = await self.user_session_exists(user_id=user_id, session_id=session_id)
+        if not session_exists:
+            return []
+
+        events: List[Event] = await self.session_manager.get_conversation_history(session_id=session_id, user_id=user_id)
+        
+        formatted_history: List[Dict[str, Any]] = await self._get_formatted_conversation_history(events)
+
+        return formatted_history
+    
     async def user_session_reset(self, user_id: str, session_id: str) -> tuple[str, Any]:
         """
         Reinicia una sesión de usuario eliminando la existente y creando una nueva.
@@ -201,6 +212,43 @@ class LLMOrchestrator:
 
         return stats
 
+    async def _get_formatted_conversation_history(self, events: List[Event]) -> List[Dict[str, Any]]:
+        """
+        Obtiene el historial de conversación formateado en una estructura legible
+        
+        Args:
+            events: Lista de objetos Event del historial de sesión
+            
+        Returns:
+            Lista de mensajes formateados con rol y contenido
+        """
+        try:
+            formatted_history = []
+            for event in events:
+                # Extraer el texto del contenido - los eventos tienen partes (parts) con texto
+                content_text = ""
+                if hasattr(event, 'content') and event.content and hasattr(event.content, 'parts'):
+                    for part in event.content.parts:
+                        if hasattr(part, 'text') and part.text:
+                            content_text += part.text
+                
+                # Usar los atributos correctos del objeto Event
+                event_data = {
+                    'role': getattr(event, 'author', 'unknown'),  # 'user' o 'maxiagent' en tu ejemplo
+                    'content': content_text,
+                    'timestamp': getattr(event, 'timestamp', None),
+                    'invocation_id': getattr(event, 'invocation_id', None),
+                    'event_id': getattr(event, 'id', None)  # ID único del evento
+                }
+                formatted_history.append(event_data)
+            
+            logger.info(f"Historial formateado con {len(formatted_history)} mensajes")
+            return formatted_history
+            
+        except Exception as e:
+            logger.error(f"Error formateando historial: {e}", exc_info=True)
+            return []
+        
     async def _update_session_state(
         self,
         remote_session: Any,
@@ -508,17 +556,3 @@ class LLMOrchestrator:
                 "content": "Lo siento, ocurrió un error al procesar tu mensaje",
                 "metadata": {"error": str(e)}
             }
-
-    async def get_full_history(self, session_id: str) -> List[Dict[str, Any]]:
-        """Obtiene el historial de la conversación"""
-        session_exists = await self.user_session_exists(session_id)
-        if not session_exists:
-            return []
-
-        # ADK no proporciona historial completo directamente,
-        # pero ahora las sesiones persisten en Vertex AI
-        return [{
-            "type": "info",
-            "content": "Historial gestionado por Vertex AI Session Service",
-            "metadata": {}
-        }]

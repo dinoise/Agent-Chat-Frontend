@@ -1,4 +1,5 @@
 from typing import Dict, Any, Optional, List
+from google.adk.events.event import Event
 from google.adk.sessions.base_session_service import ListSessionsResponse
 from google.adk.sessions import VertexAiSessionService
 from google.adk.sessions.session import Session
@@ -31,6 +32,37 @@ class SessionManager:
         )
 
         logger.info(f"SessionManager inicializado para app_name: {app_name}")
+
+    async def get_conversation_history(self, session_id: str, user_id: str) -> List[Event]:
+        """
+        Obtiene el historial completo de conversaciones de una sesión
+        
+        Args:
+            session_id: ID de la sesión de Vertex AI
+            
+        Returns:
+            Lista de eventos (historial de conversación) ordenados cronológicamente
+        """
+        try:
+            # Obtener la sesión específica por su ID
+            session: Session | None = await self.session_service.get_session(
+                app_name=self.app_name,
+                session_id=session_id,
+                user_id=user_id
+            )
+
+            if not session:
+                return []
+
+            # El historial está en session.events - lista cronológica de eventos
+            events: List[Event] = session.events if hasattr(session, 'events') else []
+                        
+            logger.info(f"Obtenidos {len(events)} eventos del historial para session_id: {session_id}")
+            return events
+            
+        except Exception as e:
+            logger.error(f"Error obteniendo historial para session_id {session_id}: {e}", exc_info=True)
+            raise
 
     async def create_session(
         self,
@@ -103,7 +135,7 @@ class SessionManager:
             logger.error(f"Error obteniendo sesión {session_id}: {e}", exc_info=True)
             raise
 
-    async def list_sessions(self, user_id: str) -> List[Any]:
+    async def list_sessions(self, user_id: str) -> List[Session]:
         """
         Lista todas las sesiones de un usuario
 
@@ -120,7 +152,7 @@ class SessionManager:
             )
 
             # ListSessionsResponse tiene un atributo 'sessions' que es una lista
-            sessions_list = sessions_response.sessions if hasattr(sessions_response, 'sessions') else []
+            sessions_list: List[Session] = sessions_response.sessions if hasattr(sessions_response, 'sessions') else []
 
             logger.info(f"Encontradas {len(sessions_list)} sesiones para user_id: {user_id}")
             return sessions_list
@@ -160,7 +192,7 @@ class SessionManager:
         self,
         user_id: str,
         initial_state: Optional[Dict[str, Any]] = None
-    ) -> Dict[str, Any]:
+    ) -> tuple[str, Session]:
         """
         Obtiene la sesión más reciente del usuario o crea una nueva si no existe
 
@@ -173,13 +205,13 @@ class SessionManager:
         """
         try:
             # Intentar obtener sesiones existentes
-            sessions = await self.list_sessions(user_id)
+            sessions: List[Session] = await self.list_sessions(user_id)
 
             if sessions and len(sessions) > 0:
                 # Retornar la sesión más reciente
-                most_recent = sessions[0]
+                most_recent: Session = sessions[0]
                 logger.info(f"Usando sesión existente: {most_recent.get('id', 'unknown')}")
-                return most_recent
+                return (user_id, most_recent)
 
             # Si no hay sesiones, crear una nueva
             logger.info(f"No se encontraron sesiones existentes, creando nueva para user_id: {user_id}")
