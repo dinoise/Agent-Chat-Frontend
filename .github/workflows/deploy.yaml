@@ -1,10 +1,10 @@
 name: CI/CD for Google Cloud Run
 
+
 on:
   push:
     branches:
-      - master
-      - dev
+      - migration_tailwind
 
 jobs:
   build-and-deploy:
@@ -27,42 +27,18 @@ jobs:
       - name: Configure Docker to use the Google Cloud CLI
         run: gcloud auth configure-docker ${{ secrets.REGION }}-docker.pkg.dev
 
-      - name: Build the Docker image (Production)
-        if: ${{ github.ref == 'refs/heads/master' }}
-        run: |
-          docker build -t ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-prod .
 
-      - name: Build the Docker image (Development)
-        if: ${{ github.ref == 'refs/heads/dev' }}
+      - name: Build the Docker image (Tailwind Migration)
         run: |
-          docker build -t ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-dev .
-
-      - name: Push Docker image to Google Artifact Registry (Production)
-        if: ${{ github.ref == 'refs/heads/master' }}
+          docker build -t ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/test-${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-tailwind .
+      - name: Push Docker image to Google Artifact Registry (Tailwind Migration)
         run: |
-          docker push ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-prod
-
-      - name: Push Docker image to Google Artifact Registry (Development)
-        if: ${{ github.ref == 'refs/heads/dev' }}
+          docker push ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/test-${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-tailwind
+      - name: Deploy to Cloud Run (Tailwind Migration)
         run: |
-          docker push ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-dev
-
-      - name: Deploy to Cloud Run (Production)
-        if: ${{ github.ref == 'refs/heads/master' }}
-        run: |
-          gcloud run deploy ${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-prod \
-            --image ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-prod:latest \
+          gcloud run deploy test-${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-tailwind \
+            --image ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/test-${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-tailwind:latest \
             --platform managed \
             --region ${{ secrets.REGION }} \
-            --set-env-vars FLASK_ENV=prod,SECRET_KEY=${{secrets.SECRET_KEY}},CLOUD_VAR=true,GOOGLE_CLOUD_PROJECT=${{ secrets.PROJECT_ID }},AGENT_ENGINE_ID=${{ secrets.AGENT_ENGINE_ID }} \
-            --allow-unauthenticated
-
-      - name: Deploy to Cloud Run (Development)
-        if: ${{ github.ref == 'refs/heads/dev' }}
-        run: |
-          gcloud run deploy ${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-dev \
-            --image ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-dev:latest \
-            --platform managed \
-            --region ${{ secrets.REGION }} \
-            --set-env-vars FLASK_ENV=dev,SECRET_KEY=${{secrets.SECRET_KEY}},CLOUD_VAR=true,GOOGLE_CLOUD_PROJECT=${{ secrets.PROJECT_ID }},AGENT_ENGINE_ID=${{ secrets.AGENT_ENGINE_ID }} \
+            --set-env-vars FLASK_ENV=tailwind,SECRET_KEY=${{secrets.SECRET_KEY}},CLOUD_VAR=true,GOOGLE_CLOUD_PROJECT=${{ secrets.PROJECT_ID }},AGENT_ENGINE_ID=${{ secrets.AGENT_ENGINE_ID }} \
             --allow-unauthenticated
