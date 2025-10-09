@@ -1,7 +1,6 @@
 import uuid
 import time
 import base64
-import logging
 import vertexai
 
 from typing import Any, Dict, Optional, List, Any
@@ -9,9 +8,10 @@ from collections.abc import AsyncGenerator
 from google.adk.events import Event, EventActions
 from google.adk.sessions.session import Session
 
+from core import get_logger
 from .session_manager import SessionManager
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 class LLMOrchestrator:
     def __init__(self, project_id: str, location: str, resource_id: str):
@@ -254,9 +254,9 @@ class LLMOrchestrator:
 
             if 'actions' in event and 'artifact_delta' in event['actions']:
                 artifacts = event['actions']['artifact_delta']
-                print("artifact delta", artifacts)
+                logger.debug(f"Artifact delta: {artifacts}")
                 for artifact_name, artifact_value in artifacts.items():
-                    print("artifact_name", artifact_name)
+                    logger.debug(f"Artifact name: {artifact_name}")
                     image_data.append(artifact_name)
         
         if image_data:
@@ -283,7 +283,7 @@ class LLMOrchestrator:
             # Procesar texto si está presente
             if 'text' in first_part and first_part['text']:
                 text_part: str = first_part['text']
-                print(f"EVENTO DE TEXTO ===> {text_part}")
+                logger.debug(f"Evento de texto: {text_part}")
                 return {
                     "type": "text_chunk",
                     "content": text_part,
@@ -312,10 +312,10 @@ class LLMOrchestrator:
                 function_args: dict = function_call_part["args"]
 
                 if function_name == "transfer_to_agent":
-                    print(f"EVENTO DE TRANSFERENCIA DE AGENTE ===> {function_name}. ARGS ===> {function_args}")
+                    logger.info(f"Transferencia de agente: {function_name}, args: {function_args}")
                     return
 
-                print(f"EVENTO DE LLAMADO A FUNCION ===> {function_name}. ARGS ===> {function_args}")
+                logger.info(f"Llamado a función: {function_name}, args: {function_args}")
                 return
 
             if 'function_response' in first_part and first_part['function_response']:
@@ -324,10 +324,10 @@ class LLMOrchestrator:
                 function_name: str = function_response_part["name"]
                 function_response = function_response_part["response"]
 
-                print(f"EVENTO DE RESPUESTA DE FUNCION ===> {function_name}. RESPUESTA ===> {function_response}")
+                logger.debug(f"Respuesta de función: {function_name}, respuesta: {function_response}")
                 return None
 
-        print(f"Evento no reconocido: {event}")
+        logger.warning(f"Evento no reconocido: {event}")
         
         # Otros tipos de eventos o estructura no reconocida
         return None
@@ -347,7 +347,7 @@ class LLMOrchestrator:
                 session_id=remote_session['id'],
                 message=user_input,
             ):
-                print("EVENT ===> ", event)
+                logger.debug(f"Evento recibido: {event}")
                 response_events.append(event)
             
             # Extraer respuesta (puede incluir texto e imagen)
@@ -371,7 +371,7 @@ class LLMOrchestrator:
                 }
                 
         except Exception as e:
-            print(f"Error en process_message: {e}")
+            logger.error(f"Error en process_message: {e}", exc_info=True)
             return {
                 "type": "error",
                 "data": "Lo siento, ocurrió un error al procesar tu mensaje",
@@ -402,12 +402,12 @@ class LLMOrchestrator:
                         ...
                     ]
         """
-        print(f"VERIFICACION DE SESION - user_id: {user_id}, session_id: {session_id}")
+        logger.debug(f"Verificación de sesión - user_id: {user_id}, session_id: {session_id}")
         # Obtener o crear sesión en Vertex AI
         remote_session = await self.get_user_session(user_id, session_id)
 
         if not remote_session:
-            print("SESSION NO EXISTE, CREANDO...")
+            logger.info("Sesión no existe, creando nueva sesión")
             # Crear sesión y obtener el nuevo session_id numérico
             new_session_id, remote_session = await self.user_session_create(user_id)
 
@@ -428,7 +428,7 @@ class LLMOrchestrator:
                 "metadata": {"session_id": new_session_id}
             }
 
-        print("SESSION OBTENIDA, INICIANDO STREAM")
+        logger.debug("Sesión obtenida, iniciando stream")
 
         try:
             parts = []

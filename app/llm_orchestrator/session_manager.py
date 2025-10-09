@@ -1,11 +1,11 @@
-import logging
-
 from typing import Dict, Any, Optional, List
 from google.adk.sessions.base_session_service import ListSessionsResponse
 from google.adk.sessions import VertexAiSessionService
 from google.adk.sessions.session import Session
 
-logger = logging.getLogger(__name__)
+from core import get_logger
+
+logger = get_logger(__name__)
 
 class SessionManager:
     """Gestiona sesiones usando VertexAiSessionService para persistencia en la nube"""
