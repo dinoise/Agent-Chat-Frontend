@@ -1,11 +1,14 @@
 from os import environ, getenv
+from flask import Flask
 
 from __init__ import create_app
 
-config_name = getenv("FLASK_ENV", "dev")
-print(f"ENV {config_name}")
+app: Flask = create_app()
 
-app = create_app(config_name)
+env: str = getenv("ENV", "dev")
+debug = True
+if env == "prod":
+    debug = False
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=int(environ.get('PORT', 8080)))
+    app.run(host='0.0.0.0', port=int(environ.get('PORT', 8080)), threaded=True, debug=debug, use_reloader=False)
