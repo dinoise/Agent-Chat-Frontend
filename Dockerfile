@@ -28,11 +28,11 @@ RUN pip install --no-cache-dir "google-cloud-aiplatform[agent_engines,adk]==1.11
 # Instala dependencias con opciones optimizadas para resolver conflictos más rápido
 RUN pip install --no-cache-dir --use-pep517 -r requirements.txt
 
-# Copia package.json y package-lock.json
-COPY package.json package-lock.json ./
+# Copia package.json
+COPY package.json ./
 
 # Instala dependencias de Node.js
-RUN npm ci --only=production
+RUN npm install --only=production
 
 # Copia el código fuente a la imagen, incluida la carpeta app/
 COPY . .
