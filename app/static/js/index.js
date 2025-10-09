@@ -6,6 +6,7 @@ const toggleButton = document.getElementById('darkModeToggle');
 const chatMessages = document.getElementById('chatMessages');
 const chatMain = document.getElementById('chatMain');
 const loadingIndicator = document.getElementById('loadingIndicator');
+const pageLoadingScreen = document.getElementById('pageLoadingScreen');
 const promptSamplesContainer = document.getElementById('promptSamples');
 const promptSamples = document.querySelectorAll('.prompt-sample');
 
@@ -32,33 +33,36 @@ let oldestEventId = null;
 
 // Check if the user has a saved preference
 if (localStorage.getItem('theme') === 'dark') {
-    document.body.classList.add('dark-mode');
+    document.body.classList.add('dark');
 } else {
-    document.body.classList.remove('dark-mode');
+    document.body.classList.remove('dark');
 }
 
 toggleButton.addEventListener('click', () => {
-    document.body.classList.toggle('dark-mode');
+    document.body.classList.toggle('dark');
 
     // Save preference in localStorage
-    if (document.body.classList.contains('dark-mode')) {
+    if (document.body.classList.contains('dark')) {
         localStorage.setItem('theme', 'dark');
     } else {
         localStorage.setItem('theme', 'light');
     }
 });
 
-// Handling Prompt Samples 
+// Handling Prompt Samples
 
-// Show Prompt Samples
+// Toggle Prompt Samples visibility based on message count
+// Call without arguments to auto-detect, or pass true/false to force show/hide
 function togglePromptSamples() {
-    const messages = document.querySelectorAll('.message')
-    
-    // Initially there is a element in the message, the loading indicator.
-    // So I validate if there is more than one element
-    const hasMessages = messages.length > 1;
+    // Auto-detect based on message count
+    const messages = document.querySelectorAll('.message');
+    const hasMessages = messages.length > 0;
 
-    promptSamplesContainer.style.display = hasMessages ? 'none' : 'block';
+    if (hasMessages) {
+        promptSamplesContainer.classList.add('hidden');
+    } else {
+        promptSamplesContainer.classList.remove('hidden');
+    }
 }
 
 // Initialize prompt samples visibility
@@ -200,21 +204,22 @@ function addImageToMessage(imageData, caption) {
         if (typingIndicator) {
             typingIndicator.remove();
         }
-        
+
         const imgContainer = document.createElement('div');
-        imgContainer.className = 'image-message';
-        
+        imgContainer.className = 'my-4';
+
         const img = document.createElement('img');
         img.src = `data:image/png;base64,${imageData}`;
         img.alt = 'Generated image';
-        
+        img.className = 'max-w-full rounded-lg shadow-soft dark:shadow-soft-dark';
+
         if (caption) {
             const captionDiv = document.createElement('div');
-            captionDiv.className = 'image-caption';
+            captionDiv.className = 'mt-2 italic text-gray-600 dark:text-gray-400';
             captionDiv.textContent = caption;
             imgContainer.appendChild(captionDiv);
         }
-        
+
         imgContainer.appendChild(img);
         currentAiContentDiv.appendChild(imgContainer);
         scrollToBottom();
@@ -229,7 +234,10 @@ function addMessageToUI(sender, content, images = null, options = {}) {
     } = options;
 
     const messageDiv = document.createElement('div');
-    messageDiv.className = `message ${sender}`;
+    const isAi = sender === 'ai';
+
+    // Tailwind classes for message container (with animation)
+    messageDiv.className = `message flex gap-3 max-w-[90%] ${isAi ? 'self-start' : 'self-end flex-row-reverse'}`;
 
     // Agregar event_id si existe (para historial)
     if (eventId) {
@@ -238,27 +246,36 @@ function addMessageToUI(sender, content, images = null, options = {}) {
 
     // Avatar
     const avatarDiv = document.createElement('div');
-    avatarDiv.className = `avatar ${sender}-avatar`;
+    if (isAi) {
+        avatarDiv.className = 'w-10 h-10 rounded-full bg-primary-light dark:bg-accent/20 text-primary dark:text-accent flex items-center justify-center flex-shrink-0 mt-1';
+    } else {
+        avatarDiv.className = 'w-10 h-10 rounded-full bg-gray-300 dark:bg-gray-700 text-gray-700 dark:text-gray-300 flex items-center justify-center flex-shrink-0 mt-1';
+    }
 
     const icon = document.createElement('span');
-    icon.className = 'material-icons-round';
-    icon.textContent = sender === 'ai' ? 'smart_toy' : 'person';
+    icon.className = 'material-icons-round text-2xl';
+    icon.textContent = isAi ? 'smart_toy' : 'person';
     avatarDiv.appendChild(icon);
 
     // Message content
     const contentDiv = document.createElement('div');
-    contentDiv.className = 'message-content';
+    if (isAi) {
+        contentDiv.className = 'message-content px-4 py-3 rounded-message leading-relaxed text-[15px] shadow-soft dark:shadow-soft-dark break-words max-w-full bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-bl-sm';
+    } else {
+        contentDiv.className = 'message-content px-4 py-3 rounded-message leading-relaxed text-[15px] shadow-soft dark:shadow-soft-dark break-words max-w-full bg-primary dark:bg-accent text-white dark:text-gray-900 rounded-br-sm';
+    }
 
     // Add images if present
     if (images && images.length > 0) {
         const imagesContainer = document.createElement('div');
-        imagesContainer.className = 'user-images-container';
+        imagesContainer.className = 'flex flex-wrap gap-2 mb-2';
 
         images.forEach(image => {
             const imgDiv = document.createElement('div');
-            imgDiv.className = 'user-image';
+            imgDiv.className = 'inline-block';
 
             const img = document.createElement('img');
+            img.className = 'max-w-[200px] rounded-lg shadow-soft dark:shadow-soft-dark';
 
             // Diferentes formatos de imagen
             if (image.dataUrl) {
@@ -270,10 +287,6 @@ function addMessageToUI(sender, content, images = null, options = {}) {
                 img.src = `data:${image.mime_type};base64,${image.data}`;
                 img.alt = 'Image';
             }
-
-            img.style.maxWidth = '200px';
-            img.style.borderRadius = '8px';
-            img.style.margin = '4px';
 
             imgDiv.appendChild(img);
             imagesContainer.appendChild(imgDiv);
@@ -335,11 +348,26 @@ function escapeHtml(unsafe) {
         .replace(/'/g, "&#039;");
 }
 
-// Show/hide loading indicator
+// Show/hide loading indicator (typing dots - solo para respuestas del agente)
 function showLoading(show) {
-    loadingIndicator.style.display = show ? 'flex' : 'none';
     if (show) {
+        loadingIndicator.classList.remove('hidden');
+        loadingIndicator.classList.add('flex');
         scrollToBottom();
+    } else {
+        loadingIndicator.classList.add('hidden');
+        loadingIndicator.classList.remove('flex');
+    }
+}
+
+// Show/hide page loading screen (spinner - para cargas de página/historial/reset)
+function showPageLoading(show) {
+    if (show) {
+        pageLoadingScreen.classList.remove('hidden');
+        pageLoadingScreen.classList.add('flex');
+    } else {
+        pageLoadingScreen.classList.add('hidden');
+        pageLoadingScreen.classList.remove('flex');
     }
 }
 
@@ -473,7 +501,7 @@ async function askQuestionStream(prompt, images = [], onChunk, onComplete, onErr
 
 // Reset conversation
 async function resetConversation() {
-    showLoading(true);
+    showPageLoading(true);
     try {
         // Cancel any ongoing stream
         if (currentStream) {
@@ -497,13 +525,13 @@ async function resetConversation() {
 
         if (!userId) {
             console.error("No user ID found for reset");
-            showLoading(false);
+            showPageLoading(false);
             return;
         }
 
         if (!sessionId) {
             console.error("No session ID found for reset");
-            showLoading(false);
+            showPageLoading(false);
             return;
         }
 
@@ -531,12 +559,10 @@ async function resetConversation() {
             updateUrlWithSessionId(result.new_session_id);
         }
 
-        // Clear chat UI (including load more button)
+        // Clear chat UI (remove all messages)
         const messages = document.querySelectorAll('.message');
-        messages.forEach((msg, index) => {
-            if (index !== messages.length - 1) {
-                msg.remove();
-            }
+        messages.forEach(msg => {
+            msg.remove();
         });
 
         // Remove load more button if exists
@@ -552,7 +578,7 @@ async function resetConversation() {
         // Mostrar mensaje de error al usuario
         addMessageToUI("ai", "Error al reiniciar la conversación. Por favor, recarga la página.");
     } finally {
-        showLoading(false);
+        showPageLoading(false);
     }
 }
 
@@ -663,9 +689,13 @@ async function loadConversationHistory(beforeEventId = null) {
 
     isLoadingHistory = true;
 
-    // Mostrar indicador de carga si es la primera carga
+    // Mostrar indicador de carga
     if (!beforeEventId) {
-        showLoading(true);
+        // Primera carga: mostrar page loading screen
+        showPageLoading(true);
+    } else {
+        // Cargar más mensajes: mostrar spinner en el botón
+        showLoadMoreButtonLoading(true);
     }
 
     try {
@@ -743,7 +773,9 @@ async function loadConversationHistory(beforeEventId = null) {
     } finally {
         isLoadingHistory = false;
         if (!beforeEventId) {
-            showLoading(false);
+            showPageLoading(false);
+        } else {
+            showLoadMoreButtonLoading(false);
         }
     }
 }
@@ -756,8 +788,20 @@ function updateLoadMoreButton() {
         // Crear botón si no existe
         loadMoreBtn = document.createElement('button');
         loadMoreBtn.id = 'loadMoreButton';
-        loadMoreBtn.className = 'load-more-button';
-        loadMoreBtn.textContent = 'Cargar mensajes anteriores';
+        loadMoreBtn.className = 'bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700 rounded-full px-5 py-2.5 my-4 mx-auto flex items-center justify-center gap-2 cursor-pointer text-sm font-medium transition-all duration-200 hover:bg-primary hover:text-white dark:hover:bg-accent dark:hover:text-gray-900 hover:border-primary dark:hover:border-accent active:scale-95';
+
+        // Crear contenido del botón
+        const buttonText = document.createElement('span');
+        buttonText.id = 'loadMoreButtonText';
+        buttonText.textContent = 'Cargar mensajes anteriores';
+
+        // Crear spinner (inicialmente oculto)
+        const spinner = document.createElement('div');
+        spinner.id = 'loadMoreButtonSpinner';
+        spinner.className = 'hidden w-4 h-4 border-2 border-gray-200 dark:border-gray-600 border-t-primary dark:border-t-white rounded-full animate-spin';
+
+        loadMoreBtn.appendChild(spinner);
+        loadMoreBtn.appendChild(buttonText);
         loadMoreBtn.onclick = () => loadConversationHistory(oldestEventId);
 
         // Agregar al inicio del chat
@@ -765,6 +809,31 @@ function updateLoadMoreButton() {
     } else if (!hasMoreHistory && loadMoreBtn) {
         // Remover botón si no hay más mensajes
         loadMoreBtn.remove();
+    }
+}
+
+// Mostrar/ocultar spinner en el botón "Cargar más"
+function showLoadMoreButtonLoading(show) {
+    const loadMoreBtn = document.getElementById('loadMoreButton');
+    const buttonText = document.getElementById('loadMoreButtonText');
+    const spinner = document.getElementById('loadMoreButtonSpinner');
+
+    if (!loadMoreBtn || !buttonText || !spinner) return;
+
+    if (show) {
+        // Mostrar spinner y cambiar texto
+        spinner.classList.remove('hidden');
+        buttonText.textContent = 'Cargando...';
+        loadMoreBtn.disabled = true;
+        loadMoreBtn.classList.add('opacity-75', 'cursor-not-allowed');
+        loadMoreBtn.classList.remove('hover:bg-primary', 'dark:hover:bg-accent', 'active:scale-95');
+    } else {
+        // Ocultar spinner y restaurar texto
+        spinner.classList.add('hidden');
+        buttonText.textContent = 'Cargar mensajes anteriores';
+        loadMoreBtn.disabled = false;
+        loadMoreBtn.classList.remove('opacity-75', 'cursor-not-allowed');
+        loadMoreBtn.classList.add('hover:bg-primary', 'dark:hover:bg-accent', 'active:scale-95');
     }
 }
 
@@ -814,14 +883,15 @@ function updateImagePreviews() {
 
     selectedImages.forEach((image, index) => {
         const previewDiv = document.createElement('div');
-        previewDiv.className = 'image-preview';
+        previewDiv.className = 'relative w-20 h-20 rounded-lg overflow-hidden border-2 border-primary-light dark:border-accent';
 
         const img = document.createElement('img');
         img.src = image.dataUrl;
         img.alt = image.name;
+        img.className = 'w-full h-full object-cover';
 
         const removeBtn = document.createElement('button');
-        removeBtn.className = 'image-preview-remove';
+        removeBtn.className = 'absolute -top-2 -right-2 bg-red-600 text-white rounded-full w-5 h-5 flex items-center justify-center cursor-pointer text-xs leading-none hover:bg-red-700 transition-colors';
         removeBtn.innerHTML = '×';
         removeBtn.onclick = () => removeImage(index);
 
@@ -831,7 +901,11 @@ function updateImagePreviews() {
     });
 
     // Show/hide preview container
-    imagePreviewContainer.style.display = selectedImages.length > 0 ? 'block' : 'none';
+    if (selectedImages.length > 0) {
+        imagePreviewContainer.classList.remove('hidden');
+    } else {
+        imagePreviewContainer.classList.add('hidden');
+    }
 }
 
 function removeImage(index) {

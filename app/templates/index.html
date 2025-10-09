@@ -6,113 +6,141 @@
     <title>Chatbot</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
-    <link href="{{ url_for('static', filename='css/index.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/output.css') }}" rel="stylesheet">
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='imgs/favicon.ico') }}">
 </head>
 
-<body class="dark-mode">
-    <div class="chat-container">
-        <header class="chat-header">
-            <div class="header-content">
-                <div class="logo-container">
-                    <img src="{{ url_for('static', filename='imgs/maxi-logo.png') }}" alt="Logo" class="logo">
-                    <h1>Asistente Virtual</h1>
+<body class="dark font-sans text-gray-900 dark:text-gray-100 bg-white dark:bg-gray-950 h-screen flex flex-col">
+    <div class="flex flex-col h-screen max-w-full relative">
+        <!-- Header -->
+        <header class="bg-white dark:bg-gray-950 px-6 py-4 border-b border-gray-100 dark:border-gray-800 shadow-soft dark:shadow-soft-dark z-50">
+            <div class="flex justify-between items-center max-w-6xl mx-auto">
+                <div class="flex items-center gap-3">
+                    <img src="{{ url_for('static', filename='imgs/maxi-logo.png') }}" alt="Logo" class="h-10 w-auto">
+                    <h1 class="text-xl font-semibold text-primary dark:text-accent">Asistente Virtual</h1>
                 </div>
-                <div class="header-actions">
+                <div class="flex items-center gap-3">
                     <!-- Reset Chat Button -->
-                    <button id="resetButton" class="icon-button">
+                    <button id="resetButton"
+                            class="p-2 rounded-full text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors duration-200">
                         <span class="material-icons-round">refresh</span>
                     </button>
                     <!-- Dark Mode Toggle Button -->
-                    <button id="darkModeToggle" class="icon-button" title="Modo oscuro">
+                    <button id="darkModeToggle"
+                            class="p-2 rounded-full text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors duration-200"
+                            title="Modo oscuro">
                         <span class="material-icons-round">dark_mode</span>
                     </button>
                 </div>
             </div>
         </header>
 
-        <main class="chat-main" id="chatMain">
-            <div class="chat-messages" id="chatMessages">
+        <!-- Loading screen (covers everything except header) -->
+        <div id="pageLoadingScreen" class="hidden fixed inset-0 bg-white dark:bg-gray-950 z-40 flex items-center justify-center">
+            <div class="flex flex-col items-center gap-4">
+                <div class="w-16 h-16 border-4 border-gray-200 dark:border-gray-700 border-t-primary dark:border-t-white rounded-full animate-spin"></div>
+                <p class="text-gray-600 dark:text-white text-sm font-medium">Cargando...</p>
+            </div>
+        </div>
+
+        <!-- Main chat area -->
+        <main class="flex-1 overflow-y-auto px-6 py-6 bg-gray-50 dark:bg-gray-900 flex flex-col" id="chatMain">
+
+            <div class="max-w-4xl w-full mx-auto flex flex-col gap-5 flex-1" id="chatMessages">
                 {# Historial del chat #}
                 {% if messages %}
                     {% for message in messages %}
-                    <div class="message {{ message["type"] }}">
+                    <div class="flex gap-3 max-w-[90%] {% if message['type'] == 'ai' %}self-start{% else %}self-end flex-row-reverse{% endif %}">
                         {% if message["type"] == "ai" %}
-                            <div class="avatar ai-avatar">
-                                <span class="material-icons-round">smart_toy</span>
+                            <div class="w-10 h-10 rounded-full bg-primary-light dark:bg-accent/20 text-primary dark:text-accent flex items-center justify-center flex-shrink-0 mt-1">
+                                <span class="material-icons-round text-2xl">smart_toy</span>
                             </div>
                         {% elif message["type"] == "human" %}
-                            <div class="avatar user-avatar">
-                                <span class="material-icons-round">person</span>
+                            <div class="w-10 h-10 rounded-full bg-gray-300 dark:bg-gray-700 text-gray-700 dark:text-gray-300 flex items-center justify-center flex-shrink-0 mt-1">
+                                <span class="material-icons-round text-2xl">person</span>
                             </div>
                         {% endif %}
-                        <div class="message-content">
+                        <div class="message-content px-4 py-3 rounded-message leading-relaxed text-[15px] shadow-soft dark:shadow-soft-dark break-words max-w-full
+                                    {% if message['type'] == 'ai' %}bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-bl-sm{% else %}bg-primary dark:bg-accent text-white dark:text-gray-900 rounded-br-sm{% endif %}">
                             {{ message["content"] | safe }}
                         </div>
                     </div>
                     {% endfor %}
                 {% endif %}
-                
-                <div id="loadingIndicator" class="message ai">
-                    <div class="avatar ai-avatar">
-                        <span class="material-icons-round">smart_toy</span>
+
+                <!-- Loading indicator -->
+                <div id="loadingIndicator" class="hidden flex gap-3 max-w-[90%] self-start">
+                    <div class="w-10 h-10 rounded-full bg-primary-light dark:bg-accent/20 text-primary dark:text-accent flex items-center justify-center flex-shrink-0 mt-1">
+                        <span class="material-icons-round text-2xl">smart_toy</span>
                     </div>
-                    <div class="message-content">
-                        <div class="typing-indicator">
-                            <span></span>
-                            <span></span>
-                            <span></span>
+                    <div class="px-4 py-3 rounded-message bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-bl-sm shadow-soft dark:shadow-soft-dark">
+                        <div class="flex gap-1 py-2">
+                            <span class="typing-dot"></span>
+                            <span class="typing-dot"></span>
+                            <span class="typing-dot"></span>
                         </div>
                     </div>
                 </div>
 
-                <!-- Prompt Sampes -->
-                <div id="promptSamples" class="prompt-samples-container" {% if messages %}style="display: none;"{% endif %}>
-                    <h3>¿Cómo te puedo ayudar?</h3>
-                    <div class="prompt-samples-grid">
-                        <button class="prompt-sample" data-prompt="¿Qué es Maxikash y cómo me pueden ayudar?.">
-                            <span class="material-icons-round">info</span>
-                            <span>Información sobre MaxiKash</span>
+                <!-- Prompt Samples -->
+                <div id="promptSamples" class="max-w-4xl w-full mx-auto my-8 p-4 bg-gray-50 dark:bg-gray-900 rounded-message shadow-soft dark:shadow-soft-dark {% if messages %}hidden{% endif %}">
+                    <h3 class="mb-4 text-gray-900 dark:text-gray-100 font-medium text-center">¿Cómo te puedo ayudar?</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <button class="prompt-sample flex flex-col items-center justify-center gap-2 px-4 py-6 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-message cursor-pointer transition-all duration-200 text-center text-gray-900 dark:text-gray-100 hover:bg-primary dark:hover:bg-accent hover:text-white dark:hover:text-gray-900 hover:-translate-y-0.5 hover:shadow-md"
+                                data-prompt="¿Qué es Maxikash y cómo me pueden ayudar?.">
+                            <span class="material-icons-round text-3xl mb-2">info</span>
+                            <span class="text-sm font-medium">Información sobre MaxiKash</span>
                         </button>
-                        <button class="prompt-sample" data-prompt="¿Cómo funciona el crédito de MaxiKash?">
-                            <span class="material-icons-round">credit_score</span>
-                            <span>Información sobre nuestro crédito</span>
+                        <button class="prompt-sample flex flex-col items-center justify-center gap-2 px-4 py-6 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-message cursor-pointer transition-all duration-200 text-center text-gray-900 dark:text-gray-100 hover:bg-primary dark:hover:bg-accent hover:text-white dark:hover:text-gray-900 hover:-translate-y-0.5 hover:shadow-md"
+                                data-prompt="¿Cómo funciona el crédito de MaxiKash?">
+                            <span class="material-icons-round text-3xl mb-2">credit_score</span>
+                            <span class="text-sm font-medium">Información sobre nuestro crédito</span>
                         </button>
-                        <button class="prompt-sample" data-prompt="Quiero cotizar una moto.">
-                            <span class="material-icons-round">attach_money</span>
-                            <span>¿Ya tienes una moto en mente? ¡Vamos a cotizarla!</span>
+                        <button class="prompt-sample flex flex-col items-center justify-center gap-2 px-4 py-6 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-message cursor-pointer transition-all duration-200 text-center text-gray-900 dark:text-gray-100 hover:bg-primary dark:hover:bg-accent hover:text-white dark:hover:text-gray-900 hover:-translate-y-0.5 hover:shadow-md"
+                                data-prompt="Quiero cotizar una moto.">
+                            <span class="material-icons-round text-3xl mb-2">attach_money</span>
+                            <span class="text-sm font-medium">¿Ya tienes una moto en mente? ¡Vamos a cotizarla!</span>
                         </button>
                     </div>
                 </div>
             </div>
         </main>
 
-        <footer class="chat-footer">
+        <!-- Footer -->
+        <footer class="bg-white dark:bg-gray-950 px-6 py-4 border-t border-gray-100 dark:border-gray-800 shadow-[0_-4px_12px_rgba(0,0,0,0.02)] dark:shadow-[0_-4px_12px_rgba(0,0,0,0.4)]">
             <!-- Image preview container -->
-            <div id="imagePreviewContainer" class="image-preview-container" style="display: none;">
-                <div class="image-previews" id="imagePreviews"></div>
-                <button id="clearImages" class="clear-images-btn">
-                    <span class="material-icons-round">close</span>
+            <div id="imagePreviewContainer" class="max-w-4xl mx-auto mb-4 bg-gray-50 dark:bg-gray-900 rounded-message p-4 shadow-soft dark:shadow-soft-dark hidden">
+                <div class="flex flex-wrap gap-2 mb-2" id="imagePreviews"></div>
+                <button id="clearImages" class="bg-gray-500 hover:bg-red-600 text-white rounded-full px-4 py-2 flex items-center gap-2 cursor-pointer text-sm transition-colors duration-200">
+                    <span class="material-icons-round text-base">close</span>
                     Quitar imágenes
                 </button>
             </div>
 
-            <div class="input-container">
-                <input type="file" id="imageInput" accept="image/*" multiple style="display: none;">
-                <button id="imageButton" class="image-button" title="Subir imagen">
+            <div class="max-w-4xl mx-auto flex items-center bg-gray-50 dark:bg-gray-900 rounded-message p-2 shadow-soft dark:shadow-soft-dark gap-2">
+                <input type="file" id="imageInput" accept="image/*" multiple class="hidden">
+                <button id="imageButton"
+                        class="bg-gray-500 hover:bg-primary dark:hover:bg-accent text-white dark:hover:text-gray-900 rounded-full w-10 h-10 flex items-center justify-center cursor-pointer transition-all duration-200"
+                        title="Subir imagen">
                     <span class="material-icons-round">image</span>
                 </button>
-                <input type="text" id="messageInput" placeholder="Escribe tu mensaje..." autocomplete="off">
-                <button id="sendButton" class="send-button">
+                <input type="text"
+                       id="messageInput"
+                       placeholder="Escribe tu mensaje..."
+                       autocomplete="off"
+                       class="flex-1 border-0 bg-transparent px-4 py-2.5 text-[15px] text-gray-900 dark:text-gray-100 outline-none placeholder:text-gray-500 dark:placeholder:text-gray-400">
+                <button id="sendButton"
+                        class="bg-primary hover:bg-primary-dark dark:bg-accent dark:hover:bg-accent-dark text-white dark:text-gray-900 rounded-full w-10 h-10 flex items-center justify-center cursor-pointer transition-all duration-200">
                     <span class="material-icons-round">send</span>
                 </button>
             </div>
-            <div class="footer-text">
+            <div class="max-w-4xl mx-auto mt-2 text-center text-xs text-gray-500 dark:text-gray-400 pt-2 border-t border-gray-100 dark:border-gray-800">
                 <p>Asistente virtual · Puede cometer errores · Verifica la información importante</p>
             </div>
         </footer>
     </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script type="module" src="{{ url_for('static', filename='js/index.js') }}"></script>
 </body>
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<script type="module" src="{{ url_for('static', filename='js/index.js') }}"></script>
 </html>

@@ -72,7 +72,7 @@ Activar el entorno:
   .\venv\Scripts\activate
   ```
 
-### 3. Instalar dependencias
+### 3. Instalar dependencias Python
 
 ```bash
 pip install -r requirements.txt
@@ -83,6 +83,22 @@ pip install -r requirements.txt
 ```bash
 pip install "google-cloud-aiplatform[agent_engines,adk]==1.118.0"
 pip install -r requirements.txt
+```
+
+### 4. Instalar dependencias Node.js (para Tailwind CSS)
+
+```bash
+npm install
+```
+
+### 5. Compilar CSS de Tailwind
+
+```bash
+# Build único (para producción)
+npm run build:css
+
+# O modo watch (para desarrollo)
+npm run watch:css
 ```
 
 ---
@@ -109,10 +125,19 @@ mk-srv-agent-frontend/
 │   ├── utils/
 │   │   ├── __init__.py
 │   │   └── utils.py             # Utilidades (Secret Manager, BigQuery, etc.)
-│   ├── static/                  # Archivos estáticos (CSS, JS, imgs)
-│   └── templates/               # Templates HTML
+│   ├── static/                  # Archivos estáticos
+│   │   ├── css/
+│   │   │   ├── input.css        # CSS fuente de Tailwind (editar este)
+│   │   │   └── output.css       # CSS compilado (generado automáticamente)
+│   │   ├── js/
+│   │   │   └── index.js         # JavaScript frontend
+│   │   └── imgs/                # Imágenes estáticas
+│   └── templates/               # Templates HTML (con Tailwind)
 ├── requirements.txt             # Dependencias de Python
-├── Dockerfile                   # Configuración Docker
+├── package.json                 # Dependencias de Node.js (Tailwind CSS)
+├── package-lock.json            # Lock file de npm
+├── tailwind.config.js           # Configuración de Tailwind CSS
+├── Dockerfile                   # Configuración Docker (incluye Node.js)
 ├── gunicorn.conf.py            # Configuración de Gunicorn
 ├── .env                        # Variables de entorno (no commiteado)
 ├── .dockerignore
@@ -185,8 +210,25 @@ Esto abrirá tu navegador para iniciar sesión con una cuenta que tenga permisos
 
 ### Desarrollo Local
 
-Con el entorno virtual activado:
+**Opción 1 - Build manual (simple):**
+```bash
+# 1. Compila CSS una vez
+npm run build:css
 
+# 2. Ejecuta Flask
+python app/main.py
+```
+
+**Opción 2 - Watch automático (recomendado):**
+
+Abre 2 terminales:
+
+**Terminal 1 - Tailwind en modo watch:**
+```bash
+npm run watch:css
+```
+
+**Terminal 2 - Flask:**
 ```bash
 python app/main.py
 ```
@@ -197,6 +239,7 @@ La aplicación estará disponible en `http://0.0.0.0:8080`
 - Colores en la terminal (ColoredFormatter)
 - Nivel DEBUG activo por defecto
 - Fácil seguimiento del flujo de ejecución
+- Tailwind recompila automáticamente al detectar cambios en HTML/JS
 
 ### Producción (con Gunicorn)
 
@@ -362,7 +405,14 @@ Para reducir ruido, estos loggers se configuran automáticamente en WARNING:
 
 ### Docker
 
-El proyecto incluye un `Dockerfile` optimizado para Python 3.13.
+El proyecto incluye un `Dockerfile` optimizado para Python 3.13 y Node.js 20.
+
+**Qué hace el Dockerfile automáticamente:**
+1. ✅ Instala Node.js 20 LTS
+2. ✅ Instala dependencias de Python
+3. ✅ Instala dependencias de npm (Tailwind CSS)
+4. ✅ **Compila Tailwind CSS** (genera `output.css` minificado)
+5. ✅ Configura y ejecuta Gunicorn
 
 **Build**:
 ```bash
@@ -378,6 +428,8 @@ docker run -p 8080:8080 \
   -e LOG_LEVEL="INFO" \
   mk-srv-agent-frontend
 ```
+
+**Nota**: El CSS compilado (`output.css`) se genera automáticamente durante el build de Docker.
 
 ### Google Cloud Run
 
@@ -400,9 +452,10 @@ gcloud run deploy mk-srv-agent-frontend \
 ## Tecnologías Utilizadas
 
 - **Backend**: Flask 3.1+, Python 3.13
+- **Frontend**: Tailwind CSS 3.4+, Vanilla JavaScript
 - **Configuración**: Pydantic 2.10, Pydantic-Settings 2.7
 - **IA/ML**: Google Cloud Vertex AI, Gemini 2.0 Flash
-- **Deployment**: Docker, Gunicorn, Google Cloud Run
+- **Deployment**: Docker, Gunicorn, Google Cloud Run, Node.js 20
 - **Gestión de Sesiones**: Vertex AI Session Service
 - **Seguridad**: Cryptography, Google Secret Manager
 - **Base de datos**: PostgreSQL (Flask-SQLAlchemy)
@@ -411,6 +464,23 @@ gcloud run deploy mk-srv-agent-frontend \
 ---
 
 ## Mejoras Recientes
+
+### v2.1 - Migración a Tailwind CSS (2025)
+
+- ✅ **Migración completa a Tailwind CSS 3.4**:
+  - Eliminación de 680 líneas de CSS personalizado
+  - Sistema de diseño consistente con utility classes
+  - Dark mode nativo con clase `dark:`
+  - Colores de marca personalizados preservados
+- ✅ **Build optimizado**:
+  - Dockerfile con Node.js 20 LTS
+  - Compilación automática de CSS en producción
+  - Watch mode para desarrollo
+- ✅ **Mejoras de UX**:
+  - Animaciones suaves (fade-in, typing indicator)
+  - Transiciones fluidas en hover/focus
+  - Mejor responsive design
+  - Feedback visual mejorado
 
 ### v2.0 - Refactorización Core (2025)
 
@@ -434,6 +504,8 @@ gcloud run deploy mk-srv-agent-frontend \
 - Los logs se almacenan automáticamente en Cloud Logging cuando se ejecuta en Cloud Run
 - La aplicación usa ProxyFix para funcionar correctamente detrás de proxies (Cloud Run)
 - El sistema de logging detecta automáticamente el ambiente (local vs cloud)
+- **Tailwind CSS**: El archivo `output.css` se genera automáticamente - no editarlo manualmente
+- **Documentación de Tailwind**: Ver `TAILWIND_README.md` para guía completa de desarrollo con Tailwind
 
 ---
 
@@ -454,3 +526,26 @@ LOG_LEVEL=INFO   # Para producción
 ### Problema: Colores no se muestran en terminal
 
 **Solución**: Los colores solo funcionan en local. En Cloud Run se usa formato estándar.
+
+### Problema: Los estilos no se aplican o se ven mal
+
+**Solución**: Asegúrate de haber compilado Tailwind CSS:
+```bash
+npm run build:css
+```
+
+Para desarrollo continuo, usa:
+```bash
+npm run watch:css
+```
+
+### Problema: Docker build falla al compilar Tailwind
+
+**Solución**: Verifica que `package.json` y `package-lock.json` estén commiteados en el repositorio. El Dockerfile necesita estos archivos para instalar Tailwind.
+
+### Problema: Cambios en HTML no se reflejan en los estilos
+
+**Solución**: Si estás usando `watch:css`, Tailwind debería recompilar automáticamente. Si no, ejecuta manualmente:
+```bash
+npm run build:css
+```
