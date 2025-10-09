@@ -214,37 +214,128 @@ class LLMOrchestrator:
 
     async def _get_formatted_conversation_history(self, events: List[Event]) -> List[Dict[str, Any]]:
         """
-        Obtiene el historial de conversación formateado en una estructura legible
-        
+        Obtiene el historial de conversación formateado en una estructura legible.
+
+        Filtra eventos internos del sistema (function_call, function_response, eventos sin contenido)
+        y solo retorna eventos con contenido relevante para mostrar al usuario.
+
+        Maneja eventos con múltiples parts (puede tener texto + imágenes + function_call en el mismo evento).
+
         Args:
             events: Lista de objetos Event del historial de sesión
-            
+
         Returns:
-            Lista de mensajes formateados con rol y contenido
+            Lista de mensajes formateados con rol, contenido e imágenes (solo eventos relevantes)
         """
         try:
             formatted_history = []
+
             for event in events:
-                # Extraer el texto del contenido - los eventos tienen partes (parts) con texto
+                author = getattr(event, 'author', 'unknown')
+                event_id = getattr(event, 'id', None)
+                timestamp = getattr(event, 'timestamp', None)
+                invocation_id = getattr(event, 'invocation_id', None)
+
+                # Acumuladores para analizar el evento completo
                 content_text = ""
-                if hasattr(event, 'content') and event.content and hasattr(event.content, 'parts'):
-                    for part in event.content.parts:
-                        if hasattr(part, 'text') and part.text:
-                            content_text += part.text
-                
-                # Usar los atributos correctos del objeto Event
-                event_data = {
-                    'role': getattr(event, 'author', 'unknown'),  # 'user' o 'maxiagent' en tu ejemplo
-                    'content': content_text,
-                    'timestamp': getattr(event, 'timestamp', None),
-                    'invocation_id': getattr(event, 'invocation_id', None),
-                    'event_id': getattr(event, 'id', None)  # ID único del evento
-                }
-                formatted_history.append(event_data)
-            
-            logger.info(f"Historial formateado con {len(formatted_history)} mensajes")
+                images = []
+                has_text = False
+                has_images = False
+                has_function_call = False
+                has_function_response = False
+                function_names = []
+
+                # 1. Verificar si el evento tiene content y parts
+                if not (hasattr(event, 'content') and event.content and hasattr(event.content, 'parts')):
+                    # Evento sin contenido (ej: eventos de sistema vacíos)
+                    logger.debug(f"Evento filtrado (sin content.parts) - ID: {event_id}, Author: {author}")
+                    continue
+
+                # 2. Si content_parts está vacío, filtrar
+                if len(event.content.parts) == 0:
+                    logger.debug(f"Evento filtrado (content.parts vacío) - ID: {event_id}, Author: {author}")
+                    continue
+
+                # 3. Procesar cada part del evento
+                for part in event.content.parts:
+                    # Extraer texto si existe
+                    if hasattr(part, 'text') and part.text:
+                        content_text += part.text
+                        has_text = True
+
+                    # Extraer imágenes si existen
+                    if hasattr(part, 'inline_data') and part.inline_data:
+                        inline = part.inline_data
+                        image_data = getattr(inline, 'data', None)
+                        mime_type = getattr(inline, 'mime_type', 'image/jpeg')
+
+                        if image_data:
+                            # Convertir bytes a base64 para enviar al frontend
+                            if isinstance(image_data, bytes):
+                                image_base64 = base64.b64encode(image_data).decode('utf-8')
+                            else:
+                                # Ya es string base64
+                                image_base64 = image_data
+
+                            images.append({
+                                'data': image_base64,
+                                'mime_type': mime_type
+                            })
+                            has_images = True
+                            logger.debug(f"Imagen extraída - Event: {event_id}, MIME: {mime_type}, Size: {len(image_data)}")
+
+                    # Detectar function calls (no agregamos al contenido, solo logging)
+                    if hasattr(part, 'function_call') and part.function_call:
+                        has_function_call = True
+                        func_name = getattr(part.function_call, 'name', 'unknown')
+                        function_names.append(f"call:{func_name}")
+
+                    # Detectar function responses (no agregamos al contenido, solo logging)
+                    if hasattr(part, 'function_response') and part.function_response:
+                        has_function_response = True
+                        func_name = getattr(part.function_response, 'name', 'unknown')
+                        function_names.append(f"response:{func_name}")
+
+                # 4. Decidir si agregar el evento al historial
+                # Agregamos eventos que tengan texto O imágenes
+                if has_text or has_images:
+                    event_data = {
+                        'role': author,
+                        'content': content_text.strip() if content_text else '',
+                        'timestamp': timestamp,
+                        'invocation_id': invocation_id,
+                        'event_id': event_id,
+                    }
+
+                    # Agregar imágenes si existen
+                    if has_images:
+                        event_data['images'] = images
+
+                    formatted_history.append(event_data)
+
+                    # Log si el evento tiene funciones además de texto/imágenes
+                    if function_names:
+                        logger.debug(
+                            f"Evento con contenido + funciones - ID: {event_id}, "
+                            f"Text: {has_text}, Images: {len(images)}, Functions: {', '.join(function_names)}"
+                        )
+                else:
+                    # Filtrar eventos sin texto ni imágenes
+                    event_type = 'empty'
+                    if has_function_call or has_function_response:
+                        event_type = 'functions_only'
+
+                    logger.debug(
+                        f"Evento filtrado ({event_type}) - ID: {event_id}, Author: {author}, "
+                        f"Functions: {', '.join(function_names) if function_names else 'none'}"
+                    )
+
+            logger.info(
+                f"Historial formateado: {len(formatted_history)} mensajes "
+                f"(de {len(events)} eventos totales)"
+            )
             return formatted_history
-            
+
         except Exception as e:
             logger.error(f"Error formateando historial: {e}", exc_info=True)
             return []
