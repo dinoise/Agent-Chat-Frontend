@@ -1,5 +1,6 @@
 # Usa una imagen base oficial de Python
-FROM python:3.11-slim
+# Using Python 3.13-slim for latest security patches and better performance
+FROM python:3.13-slim
 
 # Establece el directorio de trabajo
 WORKDIR /app
