@@ -168,7 +168,8 @@ async function submitMessage() {
                 }
 
                 if (chunk.type === 'text_chunk' && chunk.content) {
-                    addMessageToUI("ai", chunk.content);
+                    // Crear un nuevo mensaje para cada chunk (distintos divs)
+                    addMessageToUI("ai", chunk.content, null, { createNewMessage: true });
                 } else if (chunk.type === 'image' && chunk.image) {
                     // Handle image response
                     addImageToMessage(chunk.image, chunk.content || '');
@@ -268,13 +269,15 @@ function addImageToMessage(imageData, caption) {
 function addMessageToUI(sender, content, images = null, options = {}) {
     const {
         eventId = null,           // ID del evento (para historial)
-        insertPosition = 'end'    // 'end' (nuevos mensajes) o 'start' (historial)
+        insertPosition = 'end',   // 'end' (nuevos mensajes) o 'start' (historial)
+        createNewMessage = true   // Si es false, actualiza el mensaje actual (streaming)
     } = options;
 
     const isAi = sender === 'ai';
 
     // Si es un mensaje del AI en modo streaming y ya existe un mensaje en progreso
-    if (isAi && !eventId && currentAiMessageDiv && currentAiContentDiv) {
+    // Y NO se solicita crear un nuevo mensaje
+    if (isAi && !eventId && !createNewMessage && currentAiMessageDiv && currentAiContentDiv) {
         // Actualizar el contenido acumulado
         currentMessageContent += content;
         // Actualizar el div con el contenido parcial
@@ -386,8 +389,19 @@ function addMessageToUI(sender, content, images = null, options = {}) {
         scrollToBottom();
     }
 
-    // Si es un mensaje del AI nuevo (no historial), guardar referencias para streaming
-    if (isAi && !eventId) {
+    // Si es un mensaje del AI nuevo (no historial) y queremos crear un nuevo mensaje
+    // NO guardamos referencias para que cada chunk sea independiente
+    if (isAi && !eventId && createNewMessage) {
+        // Finalizar el mensaje anterior si existe
+        if (currentAiMessageDiv) {
+            finalizeAiMessage();
+        }
+        // Para mensajes independientes, no guardamos referencias
+        currentAiMessageDiv = null;
+        currentAiContentDiv = null;
+        currentMessageContent = '';
+    } else if (isAi && !eventId && !createNewMessage) {
+        // Si NO queremos crear un nuevo mensaje (modo acumulativo)
         currentAiMessageDiv = messageDiv;
         currentAiContentDiv = contentDiv;
         currentMessageContent = content || '';
