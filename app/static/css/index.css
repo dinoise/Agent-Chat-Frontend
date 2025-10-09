@@ -644,3 +644,38 @@ body {
     font-style: italic;
     color: var(--text-light);
 }
+
+/* Load more button for pagination */
+.load-more-button {
+    background-color: var(--bg-secondary);
+    color: var(--text-color);
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    border-radius: 20px;
+    padding: 10px 20px;
+    margin: 16px auto;
+    display: block;
+    cursor: pointer;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: all 0.2s ease;
+    font-family: 'Inter', sans-serif;
+}
+
+.load-more-button:hover {
+    background-color: var(--primary-color);
+    color: white;
+    border-color: var(--primary-color);
+}
+
+.load-more-button:active {
+    transform: scale(0.98);
+}
+
+.dark-mode .load-more-button {
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+.dark-mode .load-more-button:hover {
+    background-color: var(--primary-color);
+    color: var(--table-header-color);
+}

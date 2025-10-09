@@ -25,6 +25,11 @@ let currentMessageContent = '';
 // Variables para manejo de imágenes
 let selectedImages = [];
 
+// Variables para paginación del historial
+let isLoadingHistory = false;
+let hasMoreHistory = false;
+let oldestEventId = null;
+
 // Check if the user has a saved preference
 if (localStorage.getItem('theme') === 'dark') {
     document.body.classList.add('dark-mode');
@@ -450,6 +455,11 @@ async function resetConversation() {
         currentAiContentDiv = null;
         currentMessageContent = '';
 
+        // Reset pagination variables
+        isLoadingHistory = false;
+        hasMoreHistory = false;
+        oldestEventId = null;
+
         // Obtener user_id y session_id
         const userId = getUserId();
         const sessionId = getSessionId();
@@ -490,13 +500,19 @@ async function resetConversation() {
             updateUrlWithSessionId(result.new_session_id);
         }
 
-        // Clear chat UI
+        // Clear chat UI (including load more button)
         const messages = document.querySelectorAll('.message');
         messages.forEach((msg, index) => {
             if (index !== messages.length - 1) {
                 msg.remove();
             }
         });
+
+        // Remove load more button if exists
+        const loadMoreBtn = document.getElementById('loadMoreButton');
+        if (loadMoreBtn) {
+            loadMoreBtn.remove();
+        }
 
         // Show prompt samples
         togglePromptSamples();
@@ -582,15 +598,180 @@ function updateUrlWithSessionId(sessionId) {
 }
 
 // Llamar esta función cuando la página cargue para capturar los IDs
-function initializeSession() {
+async function initializeSession() {
     const userId = getUserId();
     const sessionId = getSessionId();
 
     if (userId) {
         setSessionInfo(userId, sessionId);
         console.log("Session initialized - user_id:", userId, "session_id:", sessionId || "none (will be created)");
+
+        // Cargar historial si existe session_id
+        if (sessionId) {
+            await loadConversationHistory();
+        }
     } else {
         console.warn("No user_id found in URL");
+    }
+}
+
+// Cargar historial de conversación con paginación
+async function loadConversationHistory(beforeEventId = null) {
+    if (isLoadingHistory) {
+        console.warn("Ya se está cargando el historial");
+        return;
+    }
+
+    const userId = getUserId();
+    const sessionId = getSessionId();
+
+    if (!userId || !sessionId) {
+        console.warn("No hay sesión para cargar historial");
+        return;
+    }
+
+    isLoadingHistory = true;
+
+    // Mostrar indicador de carga si es la primera carga
+    if (!beforeEventId) {
+        showLoading(true);
+    }
+
+    try {
+        // Construir URL con parámetros de paginación
+        let url = `/api/llm/history/${userId}/${sessionId}?limit=20`;
+        if (beforeEventId) {
+            url += `&before_event_id=${beforeEventId}`;
+        }
+
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const data = await response.json();
+        console.info(`Cargados ${data.messages.length} mensajes del historial`);
+        
+        console.debug( data )
+
+        // Actualizar estado de paginación
+        hasMoreHistory = data.has_more;
+
+        // Renderizar mensajes en el UI
+        if (data.messages.length > 0) {
+            // Guardar posición actual del scroll
+            const previousScrollHeight = chatMain.scrollHeight;
+
+            // Agregar mensajes al chat en orden inverso (para que aparezcan cronológicamente)
+            // Los mensajes vienen ordenados [más antiguo -> más reciente]
+            // Los insertamos de atrás hacia adelante para mantener el orden correcto
+            for (let i = data.messages.length - 1; i >= 0; i--) {
+                const msg = data.messages[i];
+                const role = msg.role === 'user' ? 'human' : 'ai';
+                const content = msg.content || '';
+
+                // Agregar mensaje al inicio del chat (después del botón de "load more")
+                addMessageToHistory(role, content, msg.event_id);
+            }
+
+            // El mensaje más antiguo es el primero del array
+            oldestEventId = data.messages[0].event_id;
+
+            // Mantener la posición del scroll si estamos cargando más mensajes
+            if (beforeEventId) {
+                // Calcular cuánto creció el contenedor
+                const newScrollHeight = chatMain.scrollHeight;
+                const scrollDelta = newScrollHeight - previousScrollHeight;
+
+                // Ajustar scroll para mantener la vista en el mismo lugar
+                chatMain.scrollTop = scrollDelta;
+            } else {
+                // Primera carga: hacer scroll al final
+                scrollToBottom();
+            }
+
+            // Mostrar/ocultar botón "Cargar más"
+            updateLoadMoreButton();
+        }
+
+        // Ocultar prompt samples si hay mensajes
+        togglePromptSamples();
+
+    } catch (error) {
+        console.error("Error cargando historial:", error);
+    } finally {
+        isLoadingHistory = false;
+        if (!beforeEventId) {
+            showLoading(false);
+        }
+    }
+}
+
+// Agregar mensaje al historial (al inicio del chat)
+function addMessageToHistory(sender, content, eventId) {
+    const messageDiv = document.createElement('div');
+    messageDiv.className = `message ${sender}`;
+    messageDiv.dataset.eventId = eventId;
+
+    // Avatar
+    const avatarDiv = document.createElement('div');
+    avatarDiv.className = `avatar ${sender}-avatar`;
+
+    const icon = document.createElement('span');
+    icon.className = 'material-icons-round';
+    icon.textContent = sender === 'ai' ? 'smart_toy' : 'person';
+    avatarDiv.appendChild(icon);
+
+    // Message content
+    const contentDiv = document.createElement('div');
+    contentDiv.className = 'message-content';
+
+    if (content) {
+        const textDiv = document.createElement('div');
+        if (sender === 'ai') {
+            textDiv.innerHTML = marked.parse(escapeHtml(content));
+        } else {
+            textDiv.textContent = content;
+        }
+        contentDiv.appendChild(textDiv);
+    }
+
+    // Build message
+    messageDiv.appendChild(avatarDiv);
+    messageDiv.appendChild(contentDiv);
+
+    // Agregar al inicio del chat (después del load more button si existe)
+    const loadMoreBtn = document.getElementById('loadMoreButton');
+    if (loadMoreBtn && loadMoreBtn.parentNode === chatMessages) {
+        chatMessages.insertBefore(messageDiv, loadMoreBtn.nextSibling);
+    } else {
+        chatMessages.insertBefore(messageDiv, chatMessages.firstChild);
+    }
+}
+
+// Actualizar visibilidad del botón "Cargar más"
+function updateLoadMoreButton() {
+    let loadMoreBtn = document.getElementById('loadMoreButton');
+
+    if (hasMoreHistory && !loadMoreBtn) {
+        // Crear botón si no existe
+        loadMoreBtn = document.createElement('button');
+        loadMoreBtn.id = 'loadMoreButton';
+        loadMoreBtn.className = 'load-more-button';
+        loadMoreBtn.textContent = 'Cargar mensajes anteriores';
+        loadMoreBtn.onclick = () => loadConversationHistory(oldestEventId);
+
+        // Agregar al inicio del chat
+        chatMessages.insertBefore(loadMoreBtn, chatMessages.firstChild);
+    } else if (!hasMoreHistory && loadMoreBtn) {
+        // Remover botón si no hay más mensajes
+        loadMoreBtn.remove();
     }
 }
 

@@ -234,7 +234,7 @@ class LLMOrchestrator:
                 
                 # Usar los atributos correctos del objeto Event
                 event_data = {
-                    'role': getattr(event, 'author', 'unknown'),  # 'user' o 'maxiagent' en tu ejemplo
+                    'role': getattr(event, 'author', 'unknown'),
                     'content': content_text,
                     'timestamp': getattr(event, 'timestamp', None),
                     'invocation_id': getattr(event, 'invocation_id', None),

@@ -308,3 +308,97 @@ def cleanup_sessions() -> tuple[Response, HTTPStatus]:
         "note": "Sin cache local - las sesiones persisten en Vertex AI",
         "sessions_cleaned": 0
     }), HTTPStatus.OK
+
+@bp.route('/history/<user_id>/<session_id>', methods=['GET'])
+def get_conversation_history(user_id: str, session_id: str) -> tuple[Response, HTTPStatus]:
+    """
+    Obtiene el historial de conversación con paginación.
+
+    Query params:
+        - limit: Número de mensajes a retornar (default: 20, max: 100)
+        - before_event_id: Event ID desde donde cargar mensajes anteriores (para paginación)
+
+    Returns:
+        JSON con:
+        - messages: Lista de mensajes
+        - has_more: Boolean indicando si hay más mensajes
+        - total: Total de mensajes en la conversación
+    """
+    orchestrator: LLMOrchestrator = current_app.orchestrator
+
+    # Parámetros de paginación
+    limit = min(int(request.args.get('limit', 20)), 100)  # Max 100 mensajes
+    before_event_id = request.args.get('before_event_id')  # Para paginación
+
+    # Ejecutar async
+    loop: asyncio.AbstractEventLoop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        # Obtener historial completo
+        full_history: list[dict[str, Any]] = loop.run_until_complete(
+            orchestrator.get_conversation_history(user_id, session_id)
+        )
+        loop.run_until_complete(asyncio.sleep(0.1))
+    finally:
+        # Limpieza segura del event loop
+        try:
+            pending = asyncio.all_tasks(loop)
+            if pending:
+                done, still_pending = loop.run_until_complete(
+                    asyncio.wait(pending, timeout=0.5)
+                )
+                if still_pending:
+                    for task in still_pending:
+                        task.cancel()
+                    loop.run_until_complete(asyncio.gather(*still_pending, return_exceptions=True))
+            loop.run_until_complete(asyncio.sleep(0.1))
+        except Exception as cleanup_error:
+            logger.warning(f"Error durante limpieza en /history: {cleanup_error}")
+        finally:
+            try:
+                loop.close()
+            except Exception as close_error:
+                logger.warning(f"Error cerrando loop en /history: {close_error}")
+
+    if not full_history:
+        return jsonify({
+            "messages": [],
+            "has_more": False,
+            "total": 0
+        }), HTTPStatus.OK
+
+    # Aplicar paginación
+    # Los mensajes vienen en orden cronológico (más antiguos primero)
+    # Queremos retornar los más recientes, pero si hay before_event_id,
+    # retornamos los mensajes anteriores a ese evento
+
+    if before_event_id:
+        # Encontrar el índice del evento especificado
+        event_index = -1
+        for i, msg in enumerate(full_history):
+            if msg.get('event_id') == before_event_id:
+                event_index = i
+                break
+
+        if event_index == -1:
+            # Event ID no encontrado, retornar error
+            return jsonify({
+                "error": "Event ID not found",
+                "before_event_id": before_event_id
+            }), HTTPStatus.BAD_REQUEST
+
+        # Obtener mensajes anteriores al evento (hacia atrás)
+        start_index = max(0, event_index - limit)
+        paginated_messages = full_history[start_index:event_index]
+        has_more = start_index > 0
+    else:
+        # Primera carga: obtener los últimos N mensajes
+        start_index = max(0, len(full_history) - limit)
+        paginated_messages = full_history[start_index:]
+        has_more = start_index > 0
+
+    return jsonify({
+        "messages": paginated_messages,
+        "has_more": has_more,
+        "total": len(full_history)
+    }), HTTPStatus.OK
