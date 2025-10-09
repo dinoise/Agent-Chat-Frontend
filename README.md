@@ -1,18 +1,32 @@
-# API Ingesta
+# MaxiKash Agent Frontend
 
-Este proyecto es una API desarrollada en Flask.
-
-Este archivo README proporciona instrucciones detalladas para la configuración del entorno de desarrollo y una guía completa de uso.
+API Flask para orquestación de agentes de IA conversacionales usando Google Cloud Vertex AI y Gemini. El proyecto gestiona sesiones de usuarios, streaming de respuestas en tiempo real y soporte multimodal (texto e imágenes).
 
 ---
 
 ## Contenido
 
-1. [Requisitos Previos](#requisitos-previos)
-2. [Instalación del Entorno Virtual](#instalación-del-entorno-virtual)
-3. [Estructura del Proyecto](#estructura-del-proyecto)
-4. [Configuración](#configuración)
-5. [Ejecución](#ejecución)
+1. [Características](#características)
+2. [Requisitos Previos](#requisitos-previos)
+3. [Instalación](#instalación)
+4. [Estructura del Proyecto](#estructura-del-proyecto)
+5. [Configuración](#configuración)
+6. [Ejecución](#ejecución)
+7. [API Endpoints](#api-endpoints)
+8. [Deployment](#deployment)
+
+---
+
+## Características
+
+- Orquestación de agentes de IA con Google Cloud Vertex AI Agent Engines
+- Integración con Gemini 2.0 Flash para procesamiento de lenguaje natural
+- Gestión de sesiones persistentes en Vertex AI Session Service
+- Streaming de respuestas en tiempo real con Server-Sent Events (SSE)
+- Soporte multimodal: procesamiento de texto e imágenes
+- Interfaz web incluida para pruebas
+- Deployment optimizado con Docker y Gunicorn
+- Logs estructurados con Google Cloud Logging
 
 ---
 
@@ -20,104 +34,273 @@ Este archivo README proporciona instrucciones detalladas para la configuración 
 
 Antes de comenzar, asegúrate de tener instalado:
 
-- Python 3.8+
-- Pip (administrador de paquetes de Python)
-- Git
+- **Python 3.13** (especificado en `.python-version`)
+- **Pip** (administrador de paquetes de Python)
+- **Git**
+- **Google Cloud CLI** (`gcloud`) - para autenticación y deployment
+- Cuenta de Google Cloud con permisos en Vertex AI
 
-## Instalación del Entorno Virtual
-Un entorno virtual en Python es una carpeta aislada que contiene una instalación específica de Python y todas las dependencias necesarias para ejecutar un proyecto. Usar entornos virtuales permite que cada proyecto tenga sus propias dependencias, versiones de librerías y configuraciones, sin interferir con otros proyectos en la misma máquina. Esto ayuda a mantener el entorno de trabajo ordenado y evita conflictos de versión entre dependencias.
+---
 
-Para configurar el entorno de desarrollo, sigue estos pasos:
+## Instalación
 
-1. **Clona el repositorio del proyecto**:
-   ```bash
-   git clone https://github.com/est-52/delivernow_events.git
-   cd delivernow_events
-    ```
+### 1. Clonar el repositorio
 
-2. **Crea un entorno virtual**:
-    ```bash
-    python3 -m venv venv
-    ```
-    Puedes colocarle otro nombre al entorno, pero asegurate de colocar el nombre en el archivo `.gitignore`, si no, todo el entorno se subirá al repositorio, lo cual es inncesario. Ejemplo de creacion de un entorno con otro nombre:
-    
-    ```bash
-    python3 -m venv venvPersonalizado
-    ```
+```bash
+git clone <repository-url>
+cd mk-srv-agent-frontend
+```
 
-    ```bash
-    # .gitignore
-    venvPersonalizado/ # Colocando el entorno virtual en el archivo .gitignore
-    ```
+### 2. Crear y activar entorno virtual
 
-3. **Activar el entorno virtual**:
-    - En Linux/Mac:
-    ```bash
-    source venv/bin/activate
-    ```
+```bash
+python3 -m venv venv
+```
 
-    - En Windows:
-    ```bash
-    .\venv\Scripts\activate
-    ```
+Activar el entorno:
 
-4. **Instala las dependencias**:
-    ```bash
-    pip install -r requirements.txt
-    ```
+- **Linux/Mac**:
+  ```bash
+  source venv/bin/activate
+  ```
+
+- **Windows**:
+  ```bash
+  .\venv\Scripts\activate
+  ```
+
+### 3. Instalar dependencias
+
+```bash
+pip install -r requirements.txt
+```
+
+**Nota**: Si tienes problemas con `google-cloud-aiplatform`, instálala primero:
+
+```bash
+pip install "google-cloud-aiplatform[agent_engines,adk]==1.118.0"
+pip install -r requirements.txt
+```
+
+---
 
 ## Estructura del Proyecto
-- README.md: Documentación del proyecto.
-- requirements.txt: Lista de dependencias necesarias.
-- .dockerfile: Archivo donde se colocan los archivos y carpetas que no se subirán a la imagen de Docker.
-- Dockerfile: Archivo Docker para construir la imagen que se subirá a Google Cloud.
 
-- .github/: Contiene el archivo de deploy a Google Cloud para github actions.
+```
+mk-srv-agent-frontend/
+├── app/
+│   ├── __init__.py              # Inicialización de la app Flask
+│   ├── main.py                  # Entry point de la aplicación
+│   ├── config/
+│   │   ├── __init__.py
+│   │   └── config.py           # Configuración de entornos (dev/prod)
+│   ├── routes/
+│   │   ├── __init__.py
+│   │   ├── llm_routes.py       # Endpoints de la API para LLM
+│   │   └── web_routes.py       # Rutas para interfaz web
+│   ├── llm_orchestrator/
+│   │   ├── __init__.py
+│   │   ├── llm_orchestrator.py # Orquestador principal de LLM
+│   │   ├── session_manager.py  # Gestión de sesiones Vertex AI
+│   │   └── assistant_template.py
+│   ├── utils/
+│   │   ├── __init__.py
+│   │   └── utils.py            # Utilidades generales
+│   ├── static/                 # Archivos estáticos (CSS, JS, imgs)
+│   └── templates/              # Templates HTML
+├── requirements.txt            # Dependencias de Python
+├── Dockerfile                  # Configuración Docker
+├── gunicorn.conf.py           # Configuración de Gunicorn
+├── .env                       # Variables de entorno (no commiteado)
+├── .dockerignore
+├── .gitignore
+└── README.md
+```
 
-- app/: Contiene la lógica principal de la aplicación.
-    - routes/: Rutas de la API.
-    - controllers: Controladores para las rutas.
-    - services/: Lógica de negocio para la app.
-    - utils/: Funciones de utilería.
-    - \_\_init\_\_.py: Inicializa la aplicación de Flask.
-    - config.py: Archivo de configuración de variables de PROD y DEV.
-    - main.py: Archivo principal de la app.
+---
 
 ## Configuración
-Para ejecutar este proyecto de manera local, es necesario autenticarse con Google Cloud CLI e inicializar el nombre del proyecto como una variable de entorno en el entorno virtual.
 
-1. **Autenticación con Google Cloud**:
-    
-    Asegúrate de que tu cuenta de Google tenga permisos adecuados en la consola de Google Cloud. Luego, ejecuta el siguiente comando para autenticarte. Esto abrirá una página donde deberás iniciar sesión con tu cuenta:
-   ```bash
-   gcloud auth application-default login
-    ```
+### Variables de Entorno
 
-2. **Inicialización de la variable de entorno del proyecto**:
-    
-    Especifica el proyecto en el que trabajarás estableciendo el nombre como una variable de entorno. Activa tu entorno virtual y ejecuta uno de los siguientes comandos según tu sistema operativo:
+Crea un archivo `.env` en la raíz del proyecto con las siguientes variables:
 
-    - En Linux/Mac:
-    ```bash
-    export GOOGLE_CLOUD_PROJECT="e52-poc"
-    ```
+```bash
+# Entorno Flask
+FLASK_ENV="dev"
 
-    - En Windows:
-    ```bash
-    $Env:GOOGLE_CLOUD_PROJECT="e52-poc"
-    ```
-    ### Nota adicional.
-    También se podría configurar el entorno de desarrollo colocando la variable `FLASK_ENV` con el valor `dev`, pero esta se coloca automáticamente.
+# Google Cloud
+GOOGLE_CLOUD_PROJECT="tu-proyecto-gcp"
+GOOGLE_CLOUD_LOCATION="us-central1"
+
+# Vertex AI Agent Engine
+AGENT_ENGINE_ID="tu-agent-engine-id"
+
+# Seguridad
+SECRET_KEY="tu-secret-key-para-sesiones"
+```
+
+### Autenticación con Google Cloud
+
+Para ejecutar localmente, autentícate con Google Cloud:
+
+```bash
+gcloud auth application-default login
+```
+
+Esto abrirá tu navegador para iniciar sesión con una cuenta que tenga permisos en el proyecto de GCP.
+
+---
 
 ## Ejecución
-Para iniciar el servidor de desarrollo (con el entorno virtual activo):
-- En Linux/Mac:
+
+### Desarrollo Local
+
+Con el entorno virtual activado:
+
 ```bash
 python app/main.py
 ```
 
-- En Windows:
+La aplicación estará disponible en `http://0.0.0.0:8080`
+
+### Producción (con Gunicorn)
+
 ```bash
-python .\app\main.py
+gunicorn --bind 0.0.0.0:8080 --timeout 300 --workers 2 app.main:app
 ```
 
+---
+
+## API Endpoints
+
+### POST `/api/llm/call`
+
+Envía un mensaje al agente y recibe respuesta en streaming.
+
+**Body**:
+```json
+{
+  "prompt": "Hola, ¿cómo estás?",
+  "user_id": "uuid-del-usuario",
+  "session_id": "id-sesion-opcional",
+  "images": [
+    {
+      "data": "base64-encoded-image",
+      "mime_type": "image/jpeg",
+      "display_name": "nombre_imagen"
+    }
+  ]
+}
+```
+
+**Response**: Stream de Server-Sent Events (SSE)
+
+```
+data: {"type": "text_chunk", "content": "Hola", "metadata": {...}}
+data: {"type": "text_chunk", "content": " ¿cómo", "metadata": {...}}
+...
+data: {"type": "end"}
+```
+
+### POST `/api/llm/reset`
+
+Reinicia una conversación creando una nueva sesión.
+
+**Body**:
+```json
+{
+  "user_id": "uuid-del-usuario",
+  "session_id": "id-sesion-actual"
+}
+```
+
+**Response**:
+```json
+{
+  "status": "conversation reset",
+  "user_id": "uuid-del-usuario",
+  "old_session_id": "sesion-anterior",
+  "new_session_id": "nueva-sesion"
+}
+```
+
+### GET `/api/llm/session/stats`
+
+Obtiene estadísticas del gestor de sesiones.
+
+**Response**:
+```json
+{
+  "session_manager": {
+    "type": "VertexAiSessionService",
+    "stateless": true,
+    "note": "Sin cache local - todas las sesiones en Vertex AI"
+  },
+  "vertex_ai": {
+    "available": true
+  }
+}
+```
+
+### GET `/api/llm/session/state/<user_id>/<session_id>`
+
+Obtiene el estado completo de una sesión (debug).
+
+---
+
+## Deployment
+
+### Docker
+
+El proyecto incluye un `Dockerfile` optimizado para Python 3.13.
+
+**Build**:
+```bash
+docker build -t mk-srv-agent-frontend .
+```
+
+**Run**:
+```bash
+docker run -p 8080:8080 \
+  -e GOOGLE_CLOUD_PROJECT="tu-proyecto" \
+  -e AGENT_ENGINE_ID="tu-agent-id" \
+  -e SECRET_KEY="tu-secret-key" \
+  mk-srv-agent-frontend
+```
+
+### Google Cloud Run
+
+El proyecto está configurado para deployment en Cloud Run.
+
+```bash
+# Configurar proyecto
+gcloud config set project TU_PROYECTO
+
+# Build y deploy
+gcloud run deploy mk-srv-agent-frontend \
+  --source . \
+  --region us-central1 \
+  --allow-unauthenticated \
+  --set-env-vars FLASK_ENV=prod
+```
+
+---
+
+## Tecnologías Utilizadas
+
+- **Backend**: Flask 3.1+, Python 3.13
+- **IA/ML**: Google Cloud Vertex AI, Gemini 2.0 Flash
+- **Deployment**: Docker, Gunicorn, Google Cloud Run
+- **Gestión de Sesiones**: Vertex AI Session Service
+- **Seguridad**: Cryptography, Google Secret Manager
+- **Base de datos**: PostgreSQL (Flask-SQLAlchemy)
+
+---
+
+## Notas Adicionales
+
+- Las sesiones se gestionan completamente en Vertex AI - no hay cache local
+- El proyecto soporta procesamiento asíncrono con asyncio para mejor rendimiento
+- Los logs informativos de Google Gen AI SDK están suprimidos para reducir ruido
+- La aplicación usa ProxyFix para funcionar correctamente detrás de proxies (Cloud Run)
