@@ -18,6 +18,17 @@
     animation-delay: 0.4s;
   }
 
+  @keyframes typing {
+    0%, 60%, 100% {
+      transform: translateY(0);
+      opacity: 0.6;
+    }
+    30% {
+      transform: translateY(-4px);
+      opacity: 1;
+    }
+  }
+
   /* Smooth fade-in animation para mensajes nuevos */
   .message {
     animation: fadeIn 0.3s ease-out;
