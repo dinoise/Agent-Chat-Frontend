@@ -260,7 +260,7 @@ function addMessageToUI(sender, content, images = null, options = {}) {
     // Message content
     const contentDiv = document.createElement('div');
     if (isAi) {
-        contentDiv.className = 'message-content px-4 py-3 rounded-message leading-relaxed text-[15px] shadow-soft dark:shadow-soft-dark break-words max-w-full bg-gray-100 dark:bg-gray-800 rounded-bl-sm';
+        contentDiv.className = 'message-content px-4 py-3 rounded-message leading-relaxed text-[15px] shadow-soft dark:shadow-soft-dark break-words max-w-full bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-bl-sm';
     } else {
         contentDiv.className = 'message-content px-4 py-3 rounded-message leading-relaxed text-[15px] shadow-soft dark:shadow-soft-dark break-words max-w-full bg-primary dark:bg-accent text-white dark:text-gray-900 rounded-br-sm';
     }

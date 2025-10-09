@@ -52,7 +52,7 @@
                             </div>
                         {% endif %}
                         <div class="message-content px-4 py-3 rounded-message leading-relaxed text-[15px] shadow-soft dark:shadow-soft-dark break-words max-w-full
-                                    {% if message['type'] == 'ai' %}bg-gray-100 dark:bg-gray-800 rounded-bl-sm{% else %}bg-primary dark:bg-accent text-white dark:text-gray-900 rounded-br-sm{% endif %}">
+                                    {% if message['type'] == 'ai' %}bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-bl-sm{% else %}bg-primary dark:bg-accent text-white dark:text-gray-900 rounded-br-sm{% endif %}">
                             {{ message["content"] | safe }}
                         </div>
                     </div>
@@ -64,7 +64,7 @@
                     <div class="w-10 h-10 rounded-full bg-primary-light dark:bg-accent/20 text-primary dark:text-accent flex items-center justify-center flex-shrink-0 mt-1">
                         <span class="material-icons-round text-2xl">smart_toy</span>
                     </div>
-                    <div class="px-4 py-3 rounded-message bg-gray-100 dark:bg-gray-800 rounded-bl-sm shadow-soft dark:shadow-soft-dark">
+                    <div class="px-4 py-3 rounded-message bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-bl-sm shadow-soft dark:shadow-soft-dark">
                         <div class="flex gap-1 py-2">
                             <span class="typing-dot"></span>
                             <span class="typing-dot"></span>
