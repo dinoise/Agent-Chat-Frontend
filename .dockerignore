@@ -1,3 +1,4 @@
+# Python
 venv/
 __pycache__/
 *.pyc
@@ -6,4 +7,24 @@ __pycache__/
 .Python
 db.sqlite3
 *.log
-*.md
+
+# Node
+node_modules/
+
+# Build outputs (se generarán en el build)
+app/static/css/output.css
+
+# Git
+.git/
+.gitignore
+
+# IDE
+.vscode/
+.idea/
+
+# Docs (excepto TAILWIND_README.md que sí queremos)
+README.md
+
+# Otros
+.DS_Store
+.env.local
