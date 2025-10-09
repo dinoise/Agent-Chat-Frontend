@@ -798,11 +798,7 @@ function updateLoadMoreButton() {
         // Crear spinner (inicialmente oculto)
         const spinner = document.createElement('div');
         spinner.id = 'loadMoreButtonSpinner';
-        spinner.className = 'hidden relative w-4 h-4';
-        spinner.innerHTML = `
-            <div class="absolute inset-0 border-2 border-gray-300 dark:border-gray-600 rounded-full"></div>
-            <div class="absolute inset-0 border-2 border-primary dark:border-accent border-t-transparent rounded-full animate-spin"></div>
-        `;
+        spinner.className = 'hidden w-4 h-4 border-2 border-gray-200 dark:border-gray-600 border-t-primary dark:border-t-white rounded-full animate-spin';
 
         loadMoreBtn.appendChild(spinner);
         loadMoreBtn.appendChild(buttonText);
