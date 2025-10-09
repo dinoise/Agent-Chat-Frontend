@@ -66,6 +66,12 @@ def handle_response() -> tuple[Response, HTTPStatus] | Response:
         try:
             async def async_generator():
                 try:
+                    # Cancelar cualquier stream anterior para esta sesión
+                    if session_id:
+                        cancelled = await orchestrator.cancel_active_stream(session_id)
+                        if cancelled:
+                            logger.info(f"Stream anterior cancelado para session {session_id}")
+
                     async for event in orchestrator.process_message_stream(user_id, session_id, prompt, processed_images):
                         yield f"data: {json.dumps(event)}\n\n"
 

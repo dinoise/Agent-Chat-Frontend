@@ -1,6 +1,7 @@
 import uuid
 import time
 import base64
+import asyncio
 import vertexai
 
 from typing import Any, Dict, Optional, List, Any
@@ -35,6 +36,11 @@ class LLMOrchestrator:
             location=location,
             app_name=resource_id  # El AGENT_ENGINE_ID
         )
+
+        # Tracking de streams activos por session_id
+        # {session_id: {"task": Task, "cancelled": Event}}
+        self.active_streams: Dict[str, Dict[str, Any]] = {}
+        self.streams_lock = asyncio.Lock()
 
         logger.info(f"Conectado al agente remoto: {resource_name}")
         logger.info(f"SessionManager inicializado - Sin cache, siempre consulta Vertex AI")
@@ -176,7 +182,40 @@ class LLMOrchestrator:
 
         except Exception as e:
             logger.error(f"Error limpiando sesión {session_id}: {e}")
-    
+
+    async def cancel_active_stream(self, session_id: str) -> bool:
+        """
+        Cancela el stream activo para una sesión específica.
+
+        Args:
+            session_id: ID de la sesión cuyo stream se debe cancelar
+
+        Returns:
+            True si se canceló un stream, False si no había ninguno activo
+        """
+        async with self.streams_lock:
+            if session_id not in self.active_streams:
+                logger.debug(f"No hay stream activo para cancelar - session: {session_id}")
+                return False
+
+            stream_info = self.active_streams[session_id]
+            cancelled_event = stream_info.get("cancelled")
+            task = stream_info.get("task")
+
+            if cancelled_event:
+                # Señalizar cancelación
+                cancelled_event.set()
+                logger.info(f"Stream cancelado para session {session_id}")
+
+            if task and not task.done():
+                # Cancelar el task si aún está corriendo
+                task.cancel()
+                logger.debug(f"Task cancelado para session {session_id}")
+
+            # Remover del tracking
+            del self.active_streams[session_id]
+            return True
+
     async def get_session_stats(self) -> Dict[str, Any]:
         """
         Obtiene estadísticas de sesiones desde Vertex AI.
@@ -545,6 +584,9 @@ class LLMOrchestrator:
         # Obtener o crear sesión en Vertex AI
         remote_session = await self.get_user_session(user_id, session_id)
 
+        # Variable para trackear el session_id efectivo (puede cambiar si se crea nueva sesión)
+        effective_session_id = session_id
+
         if not remote_session:
             logger.info("Sesión no existe, creando nueva sesión")
             # Crear sesión y obtener el nuevo session_id numérico
@@ -560,6 +602,9 @@ class LLMOrchestrator:
                 }
                 return
 
+            # Actualizar el session_id efectivo
+            effective_session_id = new_session_id
+
             # Retornar el nuevo session_id al frontend
             yield {
                 "type": "session_created",
@@ -568,6 +613,16 @@ class LLMOrchestrator:
             }
 
         logger.debug("Sesión obtenida, iniciando stream")
+
+        # Crear evento de cancelación para este stream
+        cancelled_event = asyncio.Event()
+
+        # Registrar el stream como activo
+        async with self.streams_lock:
+            self.active_streams[effective_session_id] = {
+                "task": asyncio.current_task(),
+                "cancelled": cancelled_event
+            }
 
         try:
             parts = []
@@ -614,6 +669,11 @@ class LLMOrchestrator:
                 session_id=session_vertex_id,  # ID numérico de Vertex AI
                 message=content_message
             ):
+                # Verificar si el stream fue cancelado
+                if cancelled_event.is_set():
+                    logger.info(f"Stream cancelado para session {effective_session_id}, deteniendo procesamiento")
+                    break
+
                 processed_event = self._process_single_event(event)
                 if processed_event:
                     yield processed_event
@@ -640,6 +700,11 @@ class LLMOrchestrator:
             #     await self._update_session_state(remote_session, state_delta)
             # ===================================================================
 
+        except asyncio.CancelledError:
+            # El stream fue cancelado por el task
+            logger.info(f"Stream cancelado externamente para session {effective_session_id}")
+            # Propagar la cancelación para que se maneje correctamente
+            raise
         except Exception as e:
             logger.error(f"Error en process_message_stream: {e}")
             yield {
@@ -647,3 +712,9 @@ class LLMOrchestrator:
                 "content": "Lo siento, ocurrió un error al procesar tu mensaje",
                 "metadata": {"error": str(e)}
             }
+        finally:
+            # Limpiar el stream del tracking
+            async with self.streams_lock:
+                if effective_session_id in self.active_streams:
+                    del self.active_streams[effective_session_id]
+                    logger.debug(f"Stream removido del tracking - session: {effective_session_id}")
