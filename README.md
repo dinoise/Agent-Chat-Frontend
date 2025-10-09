@@ -13,7 +13,8 @@ API Flask para orquestación de agentes de IA conversacionales usando Google Clo
 5. [Configuración](#configuración)
 6. [Ejecución](#ejecución)
 7. [API Endpoints](#api-endpoints)
-8. [Deployment](#deployment)
+8. [Logging](#logging)
+9. [Deployment](#deployment)
 
 ---
 
@@ -24,9 +25,11 @@ API Flask para orquestación de agentes de IA conversacionales usando Google Clo
 - Gestión de sesiones persistentes en Vertex AI Session Service
 - Streaming de respuestas en tiempo real con Server-Sent Events (SSE)
 - Soporte multimodal: procesamiento de texto e imágenes
+- **Sistema de logging centralizado con soporte para Cloud Logging**
+- **Configuración con Pydantic Settings para validación automática**
 - Interfaz web incluida para pruebas
 - Deployment optimizado con Docker y Gunicorn
-- Logs estructurados con Google Cloud Logging
+- Logs estructurados con niveles configurables (DEBUG, INFO, WARNING, ERROR)
 
 ---
 
@@ -91,31 +94,37 @@ mk-srv-agent-frontend/
 ├── app/
 │   ├── __init__.py              # Inicialización de la app Flask
 │   ├── main.py                  # Entry point de la aplicación
-│   ├── config/
-│   │   ├── __init__.py
-│   │   └── config.py           # Configuración de entornos (dev/prod)
+│   ├── core/                    # Módulo central
+│   │   ├── __init__.py          # Exporta settings y get_logger
+│   │   ├── config.py            # Configuración con Pydantic Settings
+│   │   └── logging.py           # Sistema de logging centralizado
 │   ├── routes/
 │   │   ├── __init__.py
-│   │   ├── llm_routes.py       # Endpoints de la API para LLM
-│   │   └── web_routes.py       # Rutas para interfaz web
+│   │   ├── llm_routes.py        # Endpoints de la API para LLM
+│   │   └── web_routes.py        # Rutas para interfaz web
 │   ├── llm_orchestrator/
 │   │   ├── __init__.py
-│   │   ├── llm_orchestrator.py # Orquestador principal de LLM
-│   │   ├── session_manager.py  # Gestión de sesiones Vertex AI
-│   │   └── assistant_template.py
+│   │   ├── llm_orchestrator.py  # Orquestador principal de LLM
+│   │   └── session_manager.py   # Gestión de sesiones Vertex AI
 │   ├── utils/
 │   │   ├── __init__.py
-│   │   └── utils.py            # Utilidades generales
-│   ├── static/                 # Archivos estáticos (CSS, JS, imgs)
-│   └── templates/              # Templates HTML
-├── requirements.txt            # Dependencias de Python
-├── Dockerfile                  # Configuración Docker
-├── gunicorn.conf.py           # Configuración de Gunicorn
-├── .env                       # Variables de entorno (no commiteado)
+│   │   └── utils.py             # Utilidades (Secret Manager, BigQuery, etc.)
+│   ├── static/                  # Archivos estáticos (CSS, JS, imgs)
+│   └── templates/               # Templates HTML
+├── requirements.txt             # Dependencias de Python
+├── Dockerfile                   # Configuración Docker
+├── gunicorn.conf.py            # Configuración de Gunicorn
+├── .env                        # Variables de entorno (no commiteado)
 ├── .dockerignore
 ├── .gitignore
 └── README.md
 ```
+
+### Cambios Recientes en la Estructura
+
+- **`config/` → `core/`**: Carpeta renombrada para mejor organización
+- **Pydantic Settings**: Configuración con validación automática de tipos
+- **Sistema de Logging Centralizado**: Logger con colores en local y Cloud Logging en producción
 
 ---
 
@@ -127,7 +136,10 @@ Crea un archivo `.env` en la raíz del proyecto con las siguientes variables:
 
 ```bash
 # Entorno Flask
-FLASK_ENV="dev"
+FLASK_ENV="dev"                    # dev o prod
+
+# Nivel de Logging (opcional)
+LOG_LEVEL="INFO"                   # DEBUG, INFO, WARNING, ERROR, CRITICAL
 
 # Google Cloud
 GOOGLE_CLOUD_PROJECT="tu-proyecto-gcp"
@@ -138,6 +150,23 @@ AGENT_ENGINE_ID="tu-agent-engine-id"
 
 # Seguridad
 SECRET_KEY="tu-secret-key-para-sesiones"
+```
+
+### Pydantic Settings
+
+El proyecto usa **Pydantic Settings** para:
+- ✅ Validación automática de tipos
+- ✅ Valores por defecto
+- ✅ Computed fields (`IS_LOCAL`, `IS_NOT_LOCAL`)
+- ✅ Documentación inline
+
+Ejemplo de uso en código:
+```python
+from core import settings
+
+# Acceder a configuración
+project_id = settings.GOOGLE_CLOUD_PROJECT
+is_local = settings.IS_LOCAL
 ```
 
 ### Autenticación con Google Cloud
@@ -164,11 +193,21 @@ python app/main.py
 
 La aplicación estará disponible en `http://0.0.0.0:8080`
 
+**Logs en desarrollo**:
+- Colores en la terminal (ColoredFormatter)
+- Nivel DEBUG activo por defecto
+- Fácil seguimiento del flujo de ejecución
+
 ### Producción (con Gunicorn)
 
 ```bash
 gunicorn --bind 0.0.0.0:8080 --timeout 300 --workers 2 app.main:app
 ```
+
+**Logs en producción**:
+- Integración automática con Google Cloud Logging
+- Nivel INFO por defecto
+- Logs centralizados en Cloud Logging Explorer
 
 ---
 
@@ -249,6 +288,76 @@ Obtiene el estado completo de una sesión (debug).
 
 ---
 
+## Logging
+
+### Sistema de Logging Centralizado
+
+El proyecto usa un sistema de logging especializado con las siguientes características:
+
+#### En Desarrollo (Local)
+```python
+from core import get_logger
+
+logger = get_logger(__name__)
+logger.debug("Mensaje de debug")    # Cyan
+logger.info("Información importante") # Verde
+logger.warning("Advertencia")        # Amarillo
+logger.error("Error crítico")        # Rojo
+```
+
+**Características**:
+- ✅ Colores ANSI para mejor legibilidad
+- ✅ Nivel DEBUG activado por defecto
+- ✅ Formato: `timestamp - level - module - message`
+
+#### En Producción (Cloud Run)
+```python
+# El mismo código, automáticamente se integra con Cloud Logging
+logger.info("Usuario conectado")
+logger.error("Error en proceso", exc_info=True)
+```
+
+**Características**:
+- ✅ Logs enviados automáticamente a Cloud Logging
+- ✅ Nivel INFO por defecto
+- ✅ Búsqueda y filtrado en Cloud Console
+- ✅ Stack traces completos con `exc_info=True`
+
+#### Niveles de Logging
+
+| Nivel | Uso | Ejemplo |
+|-------|-----|---------|
+| **DEBUG** | Detalles de flujo de ejecución | `logger.debug(f"Evento: {event}")` |
+| **INFO** | Eventos importantes | `logger.info("Sesión creada")` |
+| **WARNING** | Situaciones anormales | `logger.warning("Sesión no encontrada")` |
+| **ERROR** | Errores que requieren atención | `logger.error(f"Error: {e}", exc_info=True)` |
+| **CRITICAL** | Fallos críticos del sistema | `logger.critical("Sistema caído")` |
+
+#### Configurar Nivel de Logging
+
+En `.env`:
+```bash
+# Desarrollo - ver todo
+LOG_LEVEL=DEBUG
+
+# Staging - eventos importantes
+LOG_LEVEL=INFO
+
+# Producción - solo warnings y errores
+LOG_LEVEL=WARNING
+```
+
+#### Loggers Suprimidos Automáticamente
+
+Para reducir ruido, estos loggers se configuran automáticamente en WARNING:
+- `urllib3`
+- `google.auth`
+- `google.api_core`
+- `google.genai.types`
+- `werkzeug`
+
+---
+
 ## Deployment
 
 ### Docker
@@ -266,6 +375,7 @@ docker run -p 8080:8080 \
   -e GOOGLE_CLOUD_PROJECT="tu-proyecto" \
   -e AGENT_ENGINE_ID="tu-agent-id" \
   -e SECRET_KEY="tu-secret-key" \
+  -e LOG_LEVEL="INFO" \
   mk-srv-agent-frontend
 ```
 
@@ -282,7 +392,7 @@ gcloud run deploy mk-srv-agent-frontend \
   --source . \
   --region us-central1 \
   --allow-unauthenticated \
-  --set-env-vars FLASK_ENV=prod
+  --set-env-vars FLASK_ENV=prod,LOG_LEVEL=INFO
 ```
 
 ---
@@ -290,11 +400,30 @@ gcloud run deploy mk-srv-agent-frontend \
 ## Tecnologías Utilizadas
 
 - **Backend**: Flask 3.1+, Python 3.13
+- **Configuración**: Pydantic 2.10, Pydantic-Settings 2.7
 - **IA/ML**: Google Cloud Vertex AI, Gemini 2.0 Flash
 - **Deployment**: Docker, Gunicorn, Google Cloud Run
 - **Gestión de Sesiones**: Vertex AI Session Service
 - **Seguridad**: Cryptography, Google Secret Manager
 - **Base de datos**: PostgreSQL (Flask-SQLAlchemy)
+- **Logging**: Google Cloud Logging (producción), ColoredFormatter (desarrollo)
+
+---
+
+## Mejoras Recientes
+
+### v2.0 - Refactorización Core (2025)
+
+- ✅ **Migración a Pydantic Settings**: Validación automática de configuración
+- ✅ **Sistema de Logging Centralizado**:
+  - Colores en desarrollo
+  - Cloud Logging en producción
+  - Niveles configurables por ambiente
+- ✅ **Estructura Modular**:
+  - `config/` → `core/`
+  - Mejor separación de responsabilidades
+- ✅ **Eliminación de `print()` statements**: Reemplazados por logger estructurado
+- ✅ **Computed Fields**: Lógica derivada (`IS_LOCAL`, `IS_NOT_LOCAL`)
 
 ---
 
@@ -302,5 +431,26 @@ gcloud run deploy mk-srv-agent-frontend \
 
 - Las sesiones se gestionan completamente en Vertex AI - no hay cache local
 - El proyecto soporta procesamiento asíncrono con asyncio para mejor rendimiento
-- Los logs informativos de Google Gen AI SDK están suprimidos para reducir ruido
+- Los logs se almacenan automáticamente en Cloud Logging cuando se ejecuta en Cloud Run
 - La aplicación usa ProxyFix para funcionar correctamente detrás de proxies (Cloud Run)
+- El sistema de logging detecta automáticamente el ambiente (local vs cloud)
+
+---
+
+## Troubleshooting
+
+### Problema: Logs no aparecen en Cloud Logging
+
+**Solución**: Verifica que `GOOGLE_CLOUD_PROJECT` esté configurado correctamente y que la cuenta de servicio tenga permisos de Logging.
+
+### Problema: Nivel de logging incorrecto
+
+**Solución**: Configura `LOG_LEVEL` en `.env`:
+```bash
+LOG_LEVEL=DEBUG  # Para desarrollo
+LOG_LEVEL=INFO   # Para producción
+```
+
+### Problema: Colores no se muestran en terminal
+
+**Solución**: Los colores solo funcionan en local. En Cloud Run se usa formato estándar.
