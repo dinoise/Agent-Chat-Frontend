@@ -8,6 +8,7 @@ from typing import Any
 from flask import Blueprint, jsonify, request, session, current_app, Response, stream_with_context
 from http import HTTPStatus
 from llm_orchestrator import LLMOrchestrator
+from llm_orchestrator.session_manager import SessionManager
 
 logger = logging.getLogger(__name__)
 bp = Blueprint('llm', __name__, url_prefix='/api/llm')
@@ -307,6 +308,92 @@ def cleanup_sessions() -> tuple[Response, HTTPStatus]:
         "status": "no-op",
         "note": "Sin cache local - las sesiones persisten en Vertex AI",
         "sessions_cleaned": 0
+    }), HTTPStatus.OK
+
+@bp.route('/history/<user_id>/<session_id>/raw', methods=['GET'])
+def get_raw_conversation_history(user_id: str, session_id: str) -> tuple[Response, HTTPStatus]:
+    """
+    Endpoint de DEBUG: Obtiene el historial RAW sin filtrar para investigar estructura de eventos.
+
+    Returns:
+        JSON con todos los eventos sin procesar, mostrando la estructura completa
+    """
+    orchestrator: LLMOrchestrator = current_app.orchestrator
+
+    # Ejecutar async
+    loop: asyncio.AbstractEventLoop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        # Obtener eventos raw desde session manager
+        session_manager: SessionManager = orchestrator.session_manager
+
+        events = loop.run_until_complete(
+            session_manager.get_conversation_history(session_id=session_id, user_id=user_id)
+        )
+
+        # Convertir eventos a diccionarios serializables
+        raw_events = []
+        for event in events:
+            event_dict = {
+                'id': getattr(event, 'id', None),
+                'author': getattr(event, 'author', None),
+                'timestamp': getattr(event, 'timestamp', None),
+                'invocation_id': getattr(event, 'invocation_id', None),
+                'has_content': hasattr(event, 'content') and event.content is not None,
+                'content_parts': []
+            }
+
+            # Investigar estructura de content.parts
+            if hasattr(event, 'content') and event.content and hasattr(event.content, 'parts'):
+                for part in event.content.parts:
+                    part_info = {
+                        'has_text': hasattr(part, 'text') and part.text is not None,
+                        'has_function_call': hasattr(part, 'function_call') and part.function_call is not None,
+                        'has_function_response': hasattr(part, 'function_response') and part.function_response is not None,
+                        'has_image': hasattr(part, 'inline_data') or hasattr(part, 'image'),
+                    }
+
+                    # Agregar detalles si existen
+                    if part_info['has_text']:
+                        part_info['text_preview'] = (getattr(part, 'text', '')[:100] + '...') if len(getattr(part, 'text', '')) > 100 else getattr(part, 'text', '')
+
+                    if part_info['has_function_call']:
+                        fc = part.function_call
+                        part_info['function_call_name'] = getattr(fc, 'name', 'unknown')
+
+                    if part_info['has_function_response']:
+                        fr = part.function_response
+                        part_info['function_response_name'] = getattr(fr, 'name', 'unknown')
+
+                    event_dict['content_parts'].append(part_info)
+
+            raw_events.append(event_dict)
+
+        loop.run_until_complete(asyncio.sleep(0.1))
+    finally:
+        # Limpieza segura del event loop
+        try:
+            pending = asyncio.all_tasks(loop)
+            if pending:
+                done, still_pending = loop.run_until_complete(
+                    asyncio.wait(pending, timeout=0.5)
+                )
+                if still_pending:
+                    for task in still_pending:
+                        task.cancel()
+                    loop.run_until_complete(asyncio.gather(*still_pending, return_exceptions=True))
+            loop.run_until_complete(asyncio.sleep(0.1))
+        except Exception as cleanup_error:
+            logger.warning(f"Error durante limpieza en /history/raw: {cleanup_error}")
+        finally:
+            try:
+                loop.close()
+            except Exception as close_error:
+                logger.warning(f"Error cerrando loop en /history/raw: {close_error}")
+
+    return jsonify({
+        "total_events": len(raw_events),
+        "events": raw_events
     }), HTTPStatus.OK
 
 @bp.route('/history/<user_id>/<session_id>', methods=['GET'])
