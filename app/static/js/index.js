@@ -6,6 +6,7 @@ const toggleButton = document.getElementById('darkModeToggle');
 const chatMessages = document.getElementById('chatMessages');
 const chatMain = document.getElementById('chatMain');
 const loadingIndicator = document.getElementById('loadingIndicator');
+const pageLoadingScreen = document.getElementById('pageLoadingScreen');
 const promptSamplesContainer = document.getElementById('promptSamples');
 const promptSamples = document.querySelectorAll('.prompt-sample');
 
@@ -348,7 +349,7 @@ function escapeHtml(unsafe) {
         .replace(/'/g, "&#039;");
 }
 
-// Show/hide loading indicator
+// Show/hide loading indicator (typing dots - solo para respuestas del agente)
 function showLoading(show) {
     if (show) {
         loadingIndicator.classList.remove('hidden');
@@ -357,6 +358,17 @@ function showLoading(show) {
     } else {
         loadingIndicator.classList.add('hidden');
         loadingIndicator.classList.remove('flex');
+    }
+}
+
+// Show/hide page loading screen (spinner - para cargas de página/historial/reset)
+function showPageLoading(show) {
+    if (show) {
+        pageLoadingScreen.classList.remove('hidden');
+        pageLoadingScreen.classList.add('flex');
+    } else {
+        pageLoadingScreen.classList.add('hidden');
+        pageLoadingScreen.classList.remove('flex');
     }
 }
 
@@ -490,7 +502,7 @@ async function askQuestionStream(prompt, images = [], onChunk, onComplete, onErr
 
 // Reset conversation
 async function resetConversation() {
-    showLoading(true);
+    showPageLoading(true);
     try {
         // Cancel any ongoing stream
         if (currentStream) {
@@ -514,13 +526,13 @@ async function resetConversation() {
 
         if (!userId) {
             console.error("No user ID found for reset");
-            showLoading(false);
+            showPageLoading(false);
             return;
         }
 
         if (!sessionId) {
             console.error("No session ID found for reset");
-            showLoading(false);
+            showPageLoading(false);
             return;
         }
 
@@ -567,7 +579,7 @@ async function resetConversation() {
         // Mostrar mensaje de error al usuario
         addMessageToUI("ai", "Error al reiniciar la conversación. Por favor, recarga la página.");
     } finally {
-        showLoading(false);
+        showPageLoading(false);
     }
 }
 
@@ -680,7 +692,7 @@ async function loadConversationHistory(beforeEventId = null) {
 
     // Mostrar indicador de carga si es la primera carga
     if (!beforeEventId) {
-        showLoading(true);
+        showPageLoading(true);
     }
 
     try {
@@ -758,7 +770,7 @@ async function loadConversationHistory(beforeEventId = null) {
     } finally {
         isLoadingHistory = false;
         if (!beforeEventId) {
-            showLoading(false);
+            showPageLoading(false);
         }
     }
 }

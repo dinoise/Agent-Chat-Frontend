@@ -13,7 +13,7 @@
 <body class="dark font-sans text-gray-900 dark:text-gray-100 bg-white dark:bg-gray-950 h-screen flex flex-col">
     <div class="flex flex-col h-screen max-w-full relative">
         <!-- Header -->
-        <header class="bg-white dark:bg-gray-950 px-6 py-4 border-b border-gray-100 dark:border-gray-800 shadow-soft dark:shadow-soft-dark z-10">
+        <header class="bg-white dark:bg-gray-950 px-6 py-4 border-b border-gray-100 dark:border-gray-800 shadow-soft dark:shadow-soft-dark z-50">
             <div class="flex justify-between items-center max-w-6xl mx-auto">
                 <div class="flex items-center gap-3">
                     <img src="{{ url_for('static', filename='imgs/maxi-logo.png') }}" alt="Logo" class="h-10 w-auto">
@@ -35,8 +35,20 @@
             </div>
         </header>
 
+        <!-- Loading screen (covers everything except header) -->
+        <div id="pageLoadingScreen" class="hidden fixed inset-0 bg-white dark:bg-gray-950 z-40 flex items-center justify-center">
+            <div class="flex flex-col items-center gap-4">
+                <div class="relative w-16 h-16">
+                    <div class="absolute inset-0 border-4 border-gray-200 dark:border-gray-700 rounded-full"></div>
+                    <div class="absolute inset-0 border-4 border-primary dark:border-accent border-t-transparent rounded-full animate-spin"></div>
+                </div>
+                <p class="text-gray-600 dark:text-gray-400 text-sm font-medium">Cargando...</p>
+            </div>
+        </div>
+
         <!-- Main chat area -->
         <main class="flex-1 overflow-y-auto px-6 py-6 bg-gray-50 dark:bg-gray-900 flex flex-col" id="chatMain">
+
             <div class="max-w-4xl w-full mx-auto flex flex-col gap-5 flex-1" id="chatMessages">
                 {# Historial del chat #}
                 {% if messages %}
