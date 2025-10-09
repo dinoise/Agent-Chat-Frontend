@@ -222,9 +222,19 @@ function addImageToMessage(imageData, caption) {
 }
 
 // Add message to chat UI with Markdown support
-function addMessageToUI(sender, content, images = null) {
+function addMessageToUI(sender, content, images = null, options = {}) {
+    const {
+        eventId = null,           // ID del evento (para historial)
+        insertPosition = 'end'    // 'end' (nuevos mensajes) o 'start' (historial)
+    } = options;
+
     const messageDiv = document.createElement('div');
     messageDiv.className = `message ${sender}`;
+
+    // Agregar event_id si existe (para historial)
+    if (eventId) {
+        messageDiv.dataset.eventId = eventId;
+    }
 
     // Avatar
     const avatarDiv = document.createElement('div');
@@ -239,8 +249,8 @@ function addMessageToUI(sender, content, images = null) {
     const contentDiv = document.createElement('div');
     contentDiv.className = 'message-content';
 
-    // Add images if present (for human messages)
-    if (sender === 'human' && images && images.length > 0) {
+    // Add images if present
+    if (images && images.length > 0) {
         const imagesContainer = document.createElement('div');
         imagesContainer.className = 'user-images-container';
 
@@ -249,8 +259,18 @@ function addMessageToUI(sender, content, images = null) {
             imgDiv.className = 'user-image';
 
             const img = document.createElement('img');
-            img.src = image.dataUrl;
-            img.alt = image.name;
+
+            // Diferentes formatos de imagen
+            if (image.dataUrl) {
+                // Formato: imagen subida en tiempo real
+                img.src = image.dataUrl;
+                img.alt = image.name || 'Uploaded image';
+            } else if (image.data && image.mime_type) {
+                // Formato: imagen del historial (base64)
+                img.src = `data:${image.mime_type};base64,${image.data}`;
+                img.alt = 'Image';
+            }
+
             img.style.maxWidth = '200px';
             img.style.borderRadius = '8px';
             img.style.margin = '4px';
@@ -275,23 +295,34 @@ function addMessageToUI(sender, content, images = null) {
 
         contentDiv.appendChild(textDiv);
     }
-    
+
     // Build message
     messageDiv.appendChild(avatarDiv);
     messageDiv.appendChild(contentDiv);
-    
-    // Add to chat
-    if (loadingIndicator && loadingIndicator.parentNode === chatMessages) {
-        chatMessages.insertBefore(messageDiv, loadingIndicator);
+
+    // Add to chat - diferentes posiciones según el caso
+    if (insertPosition === 'start') {
+        // Insertar al inicio (para historial)
+        const loadMoreBtn = document.getElementById('loadMoreButton');
+        if (loadMoreBtn && loadMoreBtn.parentNode === chatMessages) {
+            chatMessages.insertBefore(messageDiv, loadMoreBtn.nextSibling);
+        } else {
+            chatMessages.insertBefore(messageDiv, chatMessages.firstChild);
+        }
     } else {
-        chatMessages.appendChild(messageDiv);
+        // Insertar al final (para nuevos mensajes)
+        if (loadingIndicator && loadingIndicator.parentNode === chatMessages) {
+            chatMessages.insertBefore(messageDiv, loadingIndicator);
+        } else {
+            chatMessages.appendChild(messageDiv);
+        }
+
+        // Scroll to bottom solo para nuevos mensajes
+        scrollToBottom();
     }
-    
+
     // Hide prompt samples if showing
     togglePromptSamples();
-    
-    // Scroll to bottom
-    scrollToBottom();
 }
 
 // Helper function to escape HTML (security)
@@ -677,8 +708,11 @@ async function loadConversationHistory(beforeEventId = null) {
                 const content = msg.content || '';
                 const images = msg.images || [];
 
-                // Agregar mensaje al inicio del chat (después del botón de "load more")
-                addMessageToHistory(role, content, msg.event_id, images);
+                // Usar addMessageToUI con insertPosition='start' para historial
+                addMessageToUI(role, content, images, {
+                    eventId: msg.event_id,
+                    insertPosition: 'start'
+                });
             }
 
             // El mensaje más antiguo es el primero del array
@@ -711,72 +745,6 @@ async function loadConversationHistory(beforeEventId = null) {
         if (!beforeEventId) {
             showLoading(false);
         }
-    }
-}
-
-// Agregar mensaje al historial (al inicio del chat)
-function addMessageToHistory(sender, content, eventId, images = []) {
-    const messageDiv = document.createElement('div');
-    messageDiv.className = `message ${sender}`;
-    messageDiv.dataset.eventId = eventId;
-
-    // Avatar
-    const avatarDiv = document.createElement('div');
-    avatarDiv.className = `avatar ${sender}-avatar`;
-
-    const icon = document.createElement('span');
-    icon.className = 'material-icons-round';
-    icon.textContent = sender === 'ai' ? 'smart_toy' : 'person';
-    avatarDiv.appendChild(icon);
-
-    // Message content
-    const contentDiv = document.createElement('div');
-    contentDiv.className = 'message-content';
-
-    // Add images if present
-    if (images && images.length > 0) {
-        const imagesContainer = document.createElement('div');
-        imagesContainer.className = 'user-images-container';
-
-        images.forEach(image => {
-            const imgDiv = document.createElement('div');
-            imgDiv.className = 'user-image';
-
-            const img = document.createElement('img');
-            img.src = `data:${image.mime_type};base64,${image.data}`;
-            img.alt = 'Uploaded image';
-            img.style.maxWidth = '200px';
-            img.style.borderRadius = '8px';
-            img.style.margin = '4px';
-
-            imgDiv.appendChild(img);
-            imagesContainer.appendChild(imgDiv);
-        });
-
-        contentDiv.appendChild(imagesContainer);
-    }
-
-    // Add text content if present
-    if (content) {
-        const textDiv = document.createElement('div');
-        if (sender === 'ai') {
-            textDiv.innerHTML = marked.parse(escapeHtml(content));
-        } else {
-            textDiv.textContent = content;
-        }
-        contentDiv.appendChild(textDiv);
-    }
-
-    // Build message
-    messageDiv.appendChild(avatarDiv);
-    messageDiv.appendChild(contentDiv);
-
-    // Agregar al inicio del chat (después del load more button si existe)
-    const loadMoreBtn = document.getElementById('loadMoreButton');
-    if (loadMoreBtn && loadMoreBtn.parentNode === chatMessages) {
-        chatMessages.insertBefore(messageDiv, loadMoreBtn.nextSibling);
-    } else {
-        chatMessages.insertBefore(messageDiv, chatMessages.firstChild);
     }
 }
 
