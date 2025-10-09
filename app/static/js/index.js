@@ -49,15 +49,14 @@ toggleButton.addEventListener('click', () => {
     }
 });
 
-// Handling Prompt Samples 
+// Handling Prompt Samples
 
-// Show Prompt Samples
+// Toggle Prompt Samples visibility based on message count
+// Call without arguments to auto-detect, or pass true/false to force show/hide
 function togglePromptSamples() {
-    const messages = document.querySelectorAll('.message')
-
-    // Initially there is a element in the message, the loading indicator.
-    // So I validate if there is more than one element
-    const hasMessages = messages.length > 1;
+    // Auto-detect based on message count
+    const messages = document.querySelectorAll('.message');
+    const hasMessages = messages.length > 0;
 
     if (hasMessages) {
         promptSamplesContainer.classList.add('hidden');
@@ -690,9 +689,13 @@ async function loadConversationHistory(beforeEventId = null) {
 
     isLoadingHistory = true;
 
-    // Mostrar indicador de carga si es la primera carga
+    // Mostrar indicador de carga
     if (!beforeEventId) {
+        // Primera carga: mostrar page loading screen
         showPageLoading(true);
+    } else {
+        // Cargar más mensajes: mostrar spinner en el botón
+        showLoadMoreButtonLoading(true);
     }
 
     try {
@@ -771,6 +774,8 @@ async function loadConversationHistory(beforeEventId = null) {
         isLoadingHistory = false;
         if (!beforeEventId) {
             showPageLoading(false);
+        } else {
+            showLoadMoreButtonLoading(false);
         }
     }
 }
@@ -783,8 +788,24 @@ function updateLoadMoreButton() {
         // Crear botón si no existe
         loadMoreBtn = document.createElement('button');
         loadMoreBtn.id = 'loadMoreButton';
-        loadMoreBtn.className = 'bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700 rounded-full px-5 py-2.5 my-4 mx-auto block cursor-pointer text-sm font-medium transition-all duration-200 hover:bg-primary hover:text-white dark:hover:bg-accent dark:hover:text-gray-900 hover:border-primary dark:hover:border-accent active:scale-95';
-        loadMoreBtn.textContent = 'Cargar mensajes anteriores';
+        loadMoreBtn.className = 'bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700 rounded-full px-5 py-2.5 my-4 mx-auto flex items-center justify-center gap-2 cursor-pointer text-sm font-medium transition-all duration-200 hover:bg-primary hover:text-white dark:hover:bg-accent dark:hover:text-gray-900 hover:border-primary dark:hover:border-accent active:scale-95';
+
+        // Crear contenido del botón
+        const buttonText = document.createElement('span');
+        buttonText.id = 'loadMoreButtonText';
+        buttonText.textContent = 'Cargar mensajes anteriores';
+
+        // Crear spinner (inicialmente oculto)
+        const spinner = document.createElement('div');
+        spinner.id = 'loadMoreButtonSpinner';
+        spinner.className = 'hidden relative w-4 h-4';
+        spinner.innerHTML = `
+            <div class="absolute inset-0 border-2 border-gray-300 dark:border-gray-600 rounded-full"></div>
+            <div class="absolute inset-0 border-2 border-primary dark:border-accent border-t-transparent rounded-full animate-spin"></div>
+        `;
+
+        loadMoreBtn.appendChild(spinner);
+        loadMoreBtn.appendChild(buttonText);
         loadMoreBtn.onclick = () => loadConversationHistory(oldestEventId);
 
         // Agregar al inicio del chat
@@ -792,6 +813,31 @@ function updateLoadMoreButton() {
     } else if (!hasMoreHistory && loadMoreBtn) {
         // Remover botón si no hay más mensajes
         loadMoreBtn.remove();
+    }
+}
+
+// Mostrar/ocultar spinner en el botón "Cargar más"
+function showLoadMoreButtonLoading(show) {
+    const loadMoreBtn = document.getElementById('loadMoreButton');
+    const buttonText = document.getElementById('loadMoreButtonText');
+    const spinner = document.getElementById('loadMoreButtonSpinner');
+
+    if (!loadMoreBtn || !buttonText || !spinner) return;
+
+    if (show) {
+        // Mostrar spinner y cambiar texto
+        spinner.classList.remove('hidden');
+        buttonText.textContent = 'Cargando...';
+        loadMoreBtn.disabled = true;
+        loadMoreBtn.classList.add('opacity-75', 'cursor-not-allowed');
+        loadMoreBtn.classList.remove('hover:bg-primary', 'dark:hover:bg-accent', 'active:scale-95');
+    } else {
+        // Ocultar spinner y restaurar texto
+        spinner.classList.add('hidden');
+        buttonText.textContent = 'Cargar mensajes anteriores';
+        loadMoreBtn.disabled = false;
+        loadMoreBtn.classList.remove('opacity-75', 'cursor-not-allowed');
+        loadMoreBtn.classList.add('hover:bg-primary', 'dark:hover:bg-accent', 'active:scale-95');
     }
 }
 
