@@ -65,6 +65,12 @@ Thumbs.db
 node_modules/
 bower_components/
 jspm_packages/
+package-lock.json
+
+####################
+# Build Outputs #
+####################
+app/static/css/output.css
 
 ####################
 # Testing & Coverage #
