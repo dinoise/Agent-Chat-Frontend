@@ -40,5 +40,5 @@ jobs:
             --image ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/test-${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-tailwind:latest \
             --platform managed \
             --region ${{ secrets.REGION }} \
-            --set-env-vars FLASK_ENV=tailwind,SECRET_KEY=${{secrets.SECRET_KEY}},CLOUD_VAR=true,GOOGLE_CLOUD_PROJECT=${{ secrets.PROJECT_ID }},AGENT_ENGINE_ID=${{ secrets.AGENT_ENGINE_ID }} \
+            --set-env-vars FLASK_ENV=dev,SECRET_KEY=${{secrets.SECRET_KEY}},CLOUD_VAR=true,GOOGLE_CLOUD_PROJECT=${{ secrets.PROJECT_ID }},AGENT_ENGINE_ID=${{ secrets.AGENT_ENGINE_ID }} \
             --allow-unauthenticated
