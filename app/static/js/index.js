@@ -19,6 +19,7 @@ const clearImagesButton = document.getElementById('clearImages');
 
 // Variables para el streaming
 let currentStream = null;
+let currentStreamId = 0; // ID único para cada stream
 let currentAiMessageDiv = null;
 let currentAiContentDiv = null;
 let currentMessageContent = '';
@@ -137,13 +138,35 @@ async function submitMessage() {
     try {
         // Cancel any ongoing stream
         if (currentStream) {
+            console.info('Previous stream cancelled');
             currentStream.cancel();
+            currentStream = null;
+
+            // Remove partial AI message from UI if it exists
+            if (currentAiMessageDiv && currentAiMessageDiv.parentNode) {
+                currentAiMessageDiv.remove();
+            }
+
+            // Clean up previous message state
+            currentAiMessageDiv = null;
+            currentAiContentDiv = null;
+            currentMessageContent = '';
         }
 
+        // Create new stream ID
+        currentStreamId++;
+        const thisStreamId = currentStreamId;
+
         // Start streaming response
-        await askQuestionStream(msg, imagesToSend, 
+        await askQuestionStream(msg, imagesToSend,
             // onChunk callback
             (chunk) => {
+                // Ignorar chunks si no es el stream actual
+                if (thisStreamId !== currentStreamId) {
+                    console.log('Ignoring chunk from old stream');
+                    return;
+                }
+
                 if (chunk.type === 'text_chunk' && chunk.content) {
                     addMessageToUI("ai", chunk.content);
                 } else if (chunk.type === 'image' && chunk.image) {
@@ -153,14 +176,26 @@ async function submitMessage() {
             },
             // onComplete callback
             () => {
+                // Ignorar si no es el stream actual
+                if (thisStreamId !== currentStreamId) {
+                    console.log('Ignoring complete from old stream');
+                    return;
+                }
+
                 // console.info('Stream completado');
                 finalizeAiMessage();
                 showLoading(false);
             },
             // onError callback
             (error) => {
+                // Ignorar si no es el stream actual
+                if (thisStreamId !== currentStreamId) {
+                    console.log('Ignoring error from old stream');
+                    return;
+                }
+
                 console.error('Error en stream:', error);
-                
+
                 // Manejar error de sesión expirada específicamente
                 if (error.includes('session') || error.includes('Session')) {
                     addMessageToUI("ai", "Tu sesión ha expirado. Recargando la página...");
@@ -170,7 +205,7 @@ async function submitMessage() {
                 } else {
                     addMessageToUI("ai", "Lo siento, hubo un error al procesar tu solicitud. Por favor intenta nuevamente.");
                 }
-                
+
                 showLoading(false);
             }
         );
@@ -186,12 +221,15 @@ async function submitMessage() {
 function finalizeAiMessage() {
     if (currentAiContentDiv && currentMessageContent) {
         // Ensure final Markdown rendering
-        currentAiContentDiv.innerHTML = marked.parse(escapeHtml(currentMessageContent));
+        const textDiv = currentAiContentDiv.querySelector('div');
+        if (textDiv) {
+            textDiv.innerHTML = marked.parse(escapeHtml(currentMessageContent));
+        }
     }
     currentAiMessageDiv = null;
     currentAiContentDiv = null;
     currentMessageContent = '';
-    
+
     // Hide prompt samples if showing
     togglePromptSamples();
 }
@@ -233,8 +271,22 @@ function addMessageToUI(sender, content, images = null, options = {}) {
         insertPosition = 'end'    // 'end' (nuevos mensajes) o 'start' (historial)
     } = options;
 
-    const messageDiv = document.createElement('div');
     const isAi = sender === 'ai';
+
+    // Si es un mensaje del AI en modo streaming y ya existe un mensaje en progreso
+    if (isAi && !eventId && currentAiMessageDiv && currentAiContentDiv) {
+        // Actualizar el contenido acumulado
+        currentMessageContent += content;
+        // Actualizar el div con el contenido parcial
+        const textDiv = currentAiContentDiv.querySelector('div');
+        if (textDiv) {
+            textDiv.innerHTML = marked.parse(escapeHtml(currentMessageContent));
+        }
+        scrollToBottom();
+        return; // No crear un nuevo mensaje
+    }
+
+    const messageDiv = document.createElement('div');
 
     // Tailwind classes for message container (with animation)
     messageDiv.className = `message flex gap-3 max-w-[90%] ${isAi ? 'self-start' : 'self-end flex-row-reverse'}`;
@@ -332,6 +384,13 @@ function addMessageToUI(sender, content, images = null, options = {}) {
 
         // Scroll to bottom solo para nuevos mensajes
         scrollToBottom();
+    }
+
+    // Si es un mensaje del AI nuevo (no historial), guardar referencias para streaming
+    if (isAi && !eventId) {
+        currentAiMessageDiv = messageDiv;
+        currentAiContentDiv = contentDiv;
+        currentMessageContent = content || '';
     }
 
     // Hide prompt samples if showing
@@ -491,6 +550,7 @@ async function askQuestionStream(prompt, images = [], onChunk, onComplete, onErr
         }
         
     } catch (error) {
+        // No llamar onError si fue un AbortError (cancelación)
         if (error.name !== 'AbortError') {
             onError(error.message);
         }
@@ -510,6 +570,7 @@ async function resetConversation() {
         }
 
         // Reset streaming variables
+        currentStreamId++;  // Invalidar streams antiguos
         currentAiMessageDiv = null;
         currentAiContentDiv = null;
         currentMessageContent = '';
