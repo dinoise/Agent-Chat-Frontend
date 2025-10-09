@@ -31,8 +31,8 @@ RUN pip install --no-cache-dir --use-pep517 -r requirements.txt
 # Copia package.json
 COPY package.json ./
 
-# Instala dependencias de Node.js
-RUN npm install --only=production
+# Instala dependencias de Node.js (incluyendo devDependencies para el build)
+RUN npm install
 
 # Copia el código fuente a la imagen, incluida la carpeta app/
 COPY . .
