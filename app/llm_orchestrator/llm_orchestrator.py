@@ -39,7 +39,7 @@ class LLMOrchestrator:
         logger.info(f"Conectado al agente remoto: {resource_name}")
         logger.info(f"SessionManager inicializado - Sin cache, siempre consulta Vertex AI")
 
-    async def get_user_session(self, user_id: str, session_id: str) -> Optional[Any]:
+    async def get_user_session(self, user_id: str, session_id: str) -> Session | None:
         """
         Obtiene la sesión de usuario directamente desde Vertex AI (sin cache).
 
@@ -52,7 +52,7 @@ class LLMOrchestrator:
         """
         try:
             # Obtener directamente de Vertex AI - sin cache
-            vertex_session = await self.session_manager.get_session(
+            vertex_session: Session | None = await self.session_manager.get_session(
                 user_id=user_id,
                 session_id=session_id
             )
@@ -76,7 +76,7 @@ class LLMOrchestrator:
             user_id: UUID del usuario (del JavaScript)
             session_id: ID numérico de la sesión de Vertex AI
         """
-        session = await self.get_user_session(user_id, session_id)
+        session: Session | None = await self.get_user_session(user_id, session_id)
         return session is not None
         
     async def get_conversation_history(self, user_id: str, session_id: str) -> List[Dict[str, Any]]:

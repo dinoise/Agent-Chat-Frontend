@@ -106,7 +106,7 @@ class SessionManager:
             logger.error(f"Error creando sesión para user_id {user_id}: {e}", exc_info=True)
             raise
 
-    async def get_session(self, user_id: str, session_id: str) -> Optional[Any]:
+    async def get_session(self, user_id: str, session_id: str)  -> Session | None:
         """
         Obtiene una sesión existente
 
@@ -119,7 +119,7 @@ class SessionManager:
         """
         try:
             # Listar sesiones del usuario para verificar si existe
-            sessions = await self.list_sessions(user_id)
+            sessions: List[Session] = await self.list_sessions(user_id)
 
             for session in sessions:
                 # Session es un objeto con atributo 'id', no un dict
