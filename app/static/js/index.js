@@ -32,6 +32,26 @@ let isLoadingHistory = false;
 let hasMoreHistory = false;
 let oldestEventId = null;
 
+// Function to disable input controls while agent is responding
+function disableInputControls() {
+    sendButton.disabled = true;
+    imageButton.disabled = true;
+
+    // Visual feedback for disabled state - only buttons, not input
+    sendButton.classList.add('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
+    imageButton.classList.add('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
+}
+
+// Function to enable input controls after agent finishes responding
+function enableInputControls() {
+    sendButton.disabled = false;
+    imageButton.disabled = false;
+
+    // Remove visual feedback
+    sendButton.classList.remove('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
+    imageButton.classList.remove('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
+}
+
 // Check if the user has a saved preference
 if (localStorage.getItem('theme') === 'dark') {
     document.body.classList.add('dark');
@@ -86,7 +106,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // Submit chat message via click
 sendButton.addEventListener('click', async (e) => {
-    if (messageInput.value.trim() !== '' || selectedImages.length > 0) {
+    // Only submit if button is not disabled
+    if (!sendButton.disabled && (messageInput.value.trim() !== '' || selectedImages.length > 0)) {
         await submitMessage();
     }
 });
@@ -94,9 +115,13 @@ sendButton.addEventListener('click', async (e) => {
 // Submit chat message via enter
 messageInput.addEventListener('keypress', async (e) => {
     if (e.key === 'Enter' && (messageInput.value.trim() !== '' || selectedImages.length > 0)) {
-
-        // console.log( selectedImages )
-        await submitMessage();
+        // Only submit if controls are enabled (button is not disabled)
+        if (!sendButton.disabled) {
+            await submitMessage();
+        } else {
+            // Prevent default behavior and give visual feedback that action is blocked
+            e.preventDefault();
+        }
     }
 });
 
@@ -131,6 +156,9 @@ async function submitMessage() {
     messageInput.value = '';
     const imagesToSend = [...selectedImages]; // Copy before clearing
     clearAllImages();
+
+    // Disable input controls while agent is responding
+    disableInputControls();
 
     // Show loading indicator
     showLoading(true);
@@ -186,6 +214,7 @@ async function submitMessage() {
                 // console.info('Stream completado');
                 finalizeAiMessage();
                 showLoading(false);
+                enableInputControls(); // Re-enable input controls
             },
             // onError callback
             (error) => {
@@ -208,6 +237,7 @@ async function submitMessage() {
                 }
 
                 showLoading(false);
+                enableInputControls(); // Re-enable input controls even on error
             }
         );
         
@@ -215,6 +245,7 @@ async function submitMessage() {
         console.error("Error submitting question:", err);
         addMessageToUI("ai", "Lo siento, hubo un error al procesar tu solicitud. Por favor intenta nuevamente.");
         showLoading(false);
+        enableInputControls(); // Re-enable input controls on catch error
     }
 }
 
