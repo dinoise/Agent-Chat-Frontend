@@ -2,12 +2,16 @@ import json
 import base64
 import asyncio
 import logging
+import nest_asyncio
 
 from typing import Any, AsyncGenerator
 from flask import Blueprint, jsonify, request, session, current_app, Response, stream_with_context
 from http import HTTPStatus
 from llm_orchestrator import LLMOrchestrator
 from llm_orchestrator.session_manager import SessionManager
+
+# Permitir event loops anidados (necesario para gevent + asyncio)
+nest_asyncio.apply()
 
 logger = logging.getLogger(__name__)
 bp = Blueprint('llm', __name__, url_prefix='/api/llm')
@@ -52,18 +56,11 @@ def handle_response() -> tuple[Response, HTTPStatus] | Response:
                 continue
 
     def generate():
-        """Generador síncrono para SSE streaming"""
-        # Obtener el event loop actual o crear uno nuevo si no existe
+        """Generador síncrono para SSE streaming con nest_asyncio"""
         try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            close_loop = True
-        else:
-            close_loop = False
+            # nest_asyncio permite usar el event loop actual incluso si ya está corriendo
+            loop = asyncio.get_event_loop()
 
-        try:
             async def stream_events():
                 try:
                     async for event in orchestrator.process_message_stream(user_id, session_id, prompt, processed_images):
@@ -81,13 +78,19 @@ def handle_response() -> tuple[Response, HTTPStatus] | Response:
             async_gen = stream_events()
             while True:
                 try:
+                    # nest_asyncio permite run_until_complete incluso si el loop ya está corriendo
                     chunk = loop.run_until_complete(async_gen.__anext__())
                     yield chunk
                 except StopAsyncIteration:
                     break
-        finally:
-            if close_loop:
-                loop.close()
+        except Exception as e:
+            logger.error(f"Error en generate: {e}", exc_info=True)
+            error_event = {
+                "type": "error",
+                "content": "Error crítico en streaming",
+                "metadata": {"error": str(e)}
+            }
+            yield f"data: {json.dumps(error_event)}\n\n"
 
     return Response(stream_with_context(generate()), mimetype='text/event-stream')
 
