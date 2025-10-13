@@ -43,5 +43,5 @@ RUN npm run build:css
 # Expone el puerto que usará el contenedor
 EXPOSE 8080
 
-# Ejecuta la aplicación con Gunicorn
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--timeout", "300", "--workers", "2", "app.main:app"]
+# Ejecuta la aplicación con Gunicorn usando gevent workers para concurrencia
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--worker-class", "gevent", "--worker-connections", "1000", "--timeout", "300", "app.main:app"]
