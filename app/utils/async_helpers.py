@@ -32,8 +32,9 @@ Usage:
 import asyncio
 import logging
 from typing import Optional
+from core import get_logger
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = get_logger(__name__)
 
 
 def get_or_create_event_loop() -> asyncio.AbstractEventLoop:
@@ -60,7 +61,7 @@ def get_or_create_event_loop() -> asyncio.AbstractEventLoop:
         - Los logs DEBUG mostrarán cuando se crean nuevos loops
     """
     try:
-        loop = asyncio.get_event_loop()
+        loop: asyncio.AbstractEventLoop = asyncio.get_event_loop()
 
         # Verificar si el loop está cerrado
         if loop.is_closed():
@@ -93,7 +94,7 @@ def ensure_event_loop_running() -> bool:
         ...     pass
     """
     try:
-        loop = asyncio.get_event_loop()
+        loop: asyncio.AbstractEventLoop = asyncio.get_event_loop()
         return loop is not None and not loop.is_closed()
     except RuntimeError:
         return False
@@ -113,7 +114,7 @@ def get_event_loop_info() -> dict:
         >>> print(f"Loop running: {info['is_running']}")
     """
     try:
-        loop = asyncio.get_event_loop()
+        loop: asyncio.AbstractEventLoop = asyncio.get_event_loop()
 
         return {
             "exists": True,
