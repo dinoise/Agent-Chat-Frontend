@@ -12,6 +12,7 @@ from werkzeug import Response
 # AI libraries
 # ===================================
 from llm_orchestrator import LLMOrchestrator
+from utils import get_or_create_event_loop
 
 # Permitir event loops anidados (necesario para gevent + asyncio)
 nest_asyncio.apply()
@@ -25,27 +26,6 @@ logger = logging.getLogger(__name__)
 # Blueprint Configuration
 # ==============================
 bp = Blueprint('web', __name__)
-
-# Helper function para obtener o crear event loop
-def get_or_create_event_loop():
-    """
-    Obtiene el event loop actual o crea uno nuevo si está cerrado.
-
-    Fix para el error 'Event loop is closed' que ocurre después de un tiempo
-    cuando los loops de gevent se cierran y no se pueden reutilizar.
-    """
-    try:
-        loop = asyncio.get_event_loop()
-        if loop.is_closed():
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            logger.debug("Created new event loop (previous was closed)")
-        return loop
-    except RuntimeError:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        logger.debug("Created new event loop (no loop existed)")
-        return loop
 
 # ==============================
 # Application Routes
