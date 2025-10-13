@@ -56,11 +56,13 @@ def handle_response() -> tuple[Response, HTTPStatus] | Response:
                 continue
 
     def generate():
-        """Generador síncrono para SSE streaming con nest_asyncio"""
-        try:
-            # nest_asyncio permite usar el event loop actual incluso si ya está corriendo
-            loop = asyncio.get_event_loop()
+        """Generador síncrono para SSE streaming con contexto aislado"""
+        # Crear un event loop nuevo para este request específico
+        # Esto aísla el streaming de cada usuario
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
 
+        try:
             async def stream_events():
                 try:
                     async for event in orchestrator.process_message_stream(user_id, session_id, prompt, processed_images):
@@ -78,7 +80,7 @@ def handle_response() -> tuple[Response, HTTPStatus] | Response:
             async_gen = stream_events()
             while True:
                 try:
-                    # nest_asyncio permite run_until_complete incluso si el loop ya está corriendo
+                    # Ejecutar en el loop aislado de este request
                     chunk = loop.run_until_complete(async_gen.__anext__())
                     yield chunk
                 except StopAsyncIteration:
@@ -91,6 +93,20 @@ def handle_response() -> tuple[Response, HTTPStatus] | Response:
                 "metadata": {"error": str(e)}
             }
             yield f"data: {json.dumps(error_event)}\n\n"
+        finally:
+            # Importante: cerrar el loop para liberar recursos
+            try:
+                # Cancelar tareas pendientes
+                pending = asyncio.all_tasks(loop)
+                for task in pending:
+                    task.cancel()
+                # Ejecutar cancelaciones
+                if pending:
+                    loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+            except Exception as cleanup_error:
+                logger.warning(f"Error limpiando loop: {cleanup_error}")
+            finally:
+                loop.close()
 
     return Response(stream_with_context(generate()), mimetype='text/event-stream')
 
