@@ -26,6 +26,27 @@ logger = logging.getLogger(__name__)
 # ==============================
 bp = Blueprint('web', __name__)
 
+# Helper function para obtener o crear event loop
+def get_or_create_event_loop():
+    """
+    Obtiene el event loop actual o crea uno nuevo si está cerrado.
+
+    Fix para el error 'Event loop is closed' que ocurre después de un tiempo
+    cuando los loops de gevent se cierran y no se pueden reutilizar.
+    """
+    try:
+        loop = asyncio.get_event_loop()
+        if loop.is_closed():
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            logger.debug("Created new event loop (previous was closed)")
+        return loop
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        logger.debug("Created new event loop (no loop existed)")
+        return loop
+
 # ==============================
 # Application Routes
 # ==============================
@@ -48,10 +69,8 @@ def chat(user_id) -> Response | str:
     # Guardar user_id en sesión Flask
     session['user_id'] = user_id
 
-    # Usar nest_asyncio para llamadas async
-    loop = asyncio.get_event_loop()
-
     # Intentar obtener sesiones existentes del usuario
+    loop = get_or_create_event_loop()
     sessions = loop.run_until_complete(orchestrator.session_manager.list_sessions(user_id))
 
     if sessions and len(sessions) > 0:
@@ -78,8 +97,8 @@ def chat_with_session(user_id, session_id) -> Response | str:
     session['user_id'] = user_id
     session['session_id'] = session_id
 
-    # Verificar si la sesión existe con nest_asyncio
-    loop = asyncio.get_event_loop()
+    # Verificar si la sesión existe
+    loop = get_or_create_event_loop()
     session_exists = loop.run_until_complete(orchestrator.user_session_exists(user_id, session_id))
 
     if not session_exists:

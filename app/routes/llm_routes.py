@@ -16,6 +16,27 @@ nest_asyncio.apply()
 logger = logging.getLogger(__name__)
 bp = Blueprint('llm', __name__, url_prefix='/api/llm')
 
+# Helper function para obtener o crear event loop
+def get_or_create_event_loop():
+    """
+    Obtiene el event loop actual o crea uno nuevo si está cerrado.
+
+    Fix para el error 'Event loop is closed' que ocurre después de un tiempo
+    cuando los loops de gevent se cierran y no se pueden reutilizar.
+    """
+    try:
+        loop = asyncio.get_event_loop()
+        if loop.is_closed():
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            logger.debug("Created new event loop (previous was closed)")
+        return loop
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        logger.debug("Created new event loop (no loop existed)")
+        return loop
+
 @bp.route('/call', methods=['POST'])
 def handle_response() -> tuple[Response, HTTPStatus] | Response:
     json_data = request.get_json()
@@ -126,8 +147,8 @@ def reset_conversation() -> tuple[Response, HTTPStatus]:
 
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
-    # Ejecutar reset async con nest_asyncio
-    loop = asyncio.get_event_loop()
+    # Ejecutar reset async
+    loop = get_or_create_event_loop()
     new_session_id, _ = loop.run_until_complete(orchestrator.user_session_reset(user_id, session_id))
 
     # Actualizar session_id en sesión Flask
@@ -152,8 +173,8 @@ def get_session_stats() -> tuple[Response, HTTPStatus]:
     """
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
-    # Ejecutar async con nest_asyncio
-    loop = asyncio.get_event_loop()
+    # Ejecutar async
+    loop = get_or_create_event_loop()
     stats: dict[str, Any] = loop.run_until_complete(orchestrator.get_session_stats())
 
     return jsonify(stats), HTTPStatus.OK
@@ -170,8 +191,8 @@ def get_session_state(user_id, session_id) -> tuple[Response, HTTPStatus]:
     """
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
-    # Obtener sesión con nest_asyncio
-    loop = asyncio.get_event_loop()
+    # Obtener sesión
+    loop = get_or_create_event_loop()
     remote_session = loop.run_until_complete(orchestrator.get_user_session(user_id, session_id))
 
     if not remote_session:
@@ -216,9 +237,9 @@ def get_raw_conversation_history(user_id: str, session_id: str) -> tuple[Respons
     """
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
-    # Obtener eventos raw desde session manager con nest_asyncio
+    # Obtener eventos raw desde session manager
     session_manager: SessionManager = orchestrator.session_manager
-    loop = asyncio.get_event_loop()
+    loop = get_or_create_event_loop()
     events = loop.run_until_complete(session_manager.get_conversation_history(session_id=session_id, user_id=user_id))
 
     # Convertir eventos a diccionarios serializables
@@ -306,8 +327,8 @@ def get_conversation_history(user_id: str, session_id: str) -> tuple[Response, H
     limit = min(int(request.args.get('limit', 20)), 100)  # Max 100 mensajes
     before_event_id = request.args.get('before_event_id')  # Para paginación
 
-    # Obtener historial completo con nest_asyncio
-    loop = asyncio.get_event_loop()
+    # Obtener historial completo
+    loop = get_or_create_event_loop()
     full_history: list[dict[str, Any]] = loop.run_until_complete(orchestrator.get_conversation_history(user_id, session_id))
 
     if not full_history:
