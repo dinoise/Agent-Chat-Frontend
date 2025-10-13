@@ -73,8 +73,8 @@ def setup_logging() -> None:
     - Default level: INFO
     """
 
-    # Determine log level from environment variable
-    log_level_str = getattr(settings, 'LOG_LEVEL', 'INFO').upper()
+    # Determine log level from settings (uses EFFECTIVE_LOG_LEVEL which auto-configures based on FLASK_ENV)
+    log_level_str = settings.EFFECTIVE_LOG_LEVEL.upper()
     log_level = getattr(logging, log_level_str, logging.INFO)
 
     # Get root logger

@@ -30,10 +30,27 @@ class Settings(BaseSettings):
         description="Flask environment (dev or prod)"
     )
 
-    LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
-        default="INFO",
-        description="Logging level for the application"
+    LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] | None = Field(
+        default=None,
+        description="Logging level for the application (auto: DEBUG for dev, INFO for prod)"
     )
+
+    @computed_field
+    @property
+    def EFFECTIVE_LOG_LEVEL(self) -> str:
+        """
+        Determine the effective log level.
+
+        If LOG_LEVEL is explicitly set, use it.
+        Otherwise, use DEBUG for dev environment and INFO for prod.
+
+        Returns:
+            The effective log level as a string
+        """
+        if self.LOG_LEVEL:
+            return self.LOG_LEVEL
+        # Auto-configure based on environment
+        return "DEBUG" if self.FLASK_ENV == "dev" else "INFO"
 
     # ==================== Google Cloud Configuration ====================
     GOOGLE_CLOUD_PROJECT: str | None = Field(
@@ -96,6 +113,7 @@ settings = Settings()
 # Log configuration on load
 print(f"🔧 Configuration loaded:")
 print(f"   └─ Environment: {settings.FLASK_ENV}")
+print(f"   └─ Log Level: {settings.EFFECTIVE_LOG_LEVEL}")
 print(f"   └─ Location: {'Local' if settings.IS_LOCAL else 'Cloud Run'}")
 print(f"   └─ Project ID: {settings.GOOGLE_CLOUD_PROJECT or 'Not set'}")
 print(f"   └─ Cloud Location: {settings.GOOGLE_CLOUD_LOCATION}")
