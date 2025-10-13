@@ -2,7 +2,9 @@
 # Module and Service Imports
 # ===================================
 import uuid
+import asyncio
 import logging
+import nest_asyncio
 from flask import Blueprint, render_template, current_app, session, redirect, url_for
 from werkzeug import Response
 
@@ -10,6 +12,9 @@ from werkzeug import Response
 # AI libraries
 # ===================================
 from llm_orchestrator import LLMOrchestrator
+
+# Permitir event loops anidados (necesario para gevent + asyncio)
+nest_asyncio.apply()
 
 # ==============================
 # Logging Configuration
@@ -36,15 +41,18 @@ def menu() -> Response:
     return redirect(url_for('web.chat', user_id=user_id))
 
 @bp.route('/chat/<user_id>')
-async def chat(user_id) -> Response | str:
+def chat(user_id) -> Response | str:
     """Página de chat - verifica sesiones activas o crea una nueva"""
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
     # Guardar user_id en sesión Flask
     session['user_id'] = user_id
 
+    # Usar nest_asyncio para llamadas async
+    loop = asyncio.get_event_loop()
+
     # Intentar obtener sesiones existentes del usuario
-    sessions = await orchestrator.session_manager.list_sessions(user_id)
+    sessions = loop.run_until_complete(orchestrator.session_manager.list_sessions(user_id))
 
     if sessions and len(sessions) > 0:
         # Usuario tiene sesiones activas - usar la más reciente
@@ -57,12 +65,12 @@ async def chat(user_id) -> Response | str:
 
     # No hay sesiones activas - crear una nueva
     logger.info(f"Usuario {user_id} no tiene sesiones activas, creando nueva...")
-    session_id, _ = await orchestrator.user_session_create(user_id)
+    session_id, _ = loop.run_until_complete(orchestrator.user_session_create(user_id))
 
     return redirect(url_for('web.chat_with_session', user_id=user_id, session_id=session_id))
 
 @bp.route('/chat/<user_id>/<session_id>')
-async def chat_with_session(user_id, session_id) -> Response | str:
+def chat_with_session(user_id, session_id) -> Response | str:
     """Página de chat con user_id y session_id específicos"""
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
@@ -70,8 +78,9 @@ async def chat_with_session(user_id, session_id) -> Response | str:
     session['user_id'] = user_id
     session['session_id'] = session_id
 
-    # Verificar si la sesión existe
-    session_exists = await orchestrator.user_session_exists(user_id, session_id)
+    # Verificar si la sesión existe con nest_asyncio
+    loop = asyncio.get_event_loop()
+    session_exists = loop.run_until_complete(orchestrator.user_session_exists(user_id, session_id))
 
     if not session_exists:
         logger.warning(f"SESION {session_id} NO EXISTE PARA user_id {user_id}")

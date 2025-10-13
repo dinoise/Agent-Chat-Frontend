@@ -4,7 +4,7 @@ import asyncio
 import logging
 import nest_asyncio
 
-from typing import Any, AsyncGenerator
+from typing import Any
 from flask import Blueprint, jsonify, request, session, current_app, Response, stream_with_context
 from http import HTTPStatus
 from llm_orchestrator import LLMOrchestrator
@@ -95,7 +95,7 @@ def handle_response() -> tuple[Response, HTTPStatus] | Response:
     return Response(stream_with_context(generate()), mimetype='text/event-stream')
 
 @bp.route('/reset', methods=['POST'])
-async def reset_conversation() -> tuple[Response, HTTPStatus]:
+def reset_conversation() -> tuple[Response, HTTPStatus]:
     json_data = request.get_json() or {}
 
     # Obtener user_id y session_id
@@ -110,8 +110,9 @@ async def reset_conversation() -> tuple[Response, HTTPStatus]:
 
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
-    # Ejecutar reset async
-    new_session_id, _ = await orchestrator.user_session_reset(user_id, session_id)
+    # Ejecutar reset async con nest_asyncio
+    loop = asyncio.get_event_loop()
+    new_session_id, _ = loop.run_until_complete(orchestrator.user_session_reset(user_id, session_id))
 
     # Actualizar session_id en sesión Flask
     session['session_id'] = new_session_id
@@ -124,7 +125,7 @@ async def reset_conversation() -> tuple[Response, HTTPStatus]:
     }), HTTPStatus.OK
 
 @bp.route('/session/stats', methods=['GET'])
-async def get_session_stats() -> tuple[Response, HTTPStatus]:
+def get_session_stats() -> tuple[Response, HTTPStatus]:
     """
     Endpoint para obtener estadísticas de sesiones.
 
@@ -135,13 +136,14 @@ async def get_session_stats() -> tuple[Response, HTTPStatus]:
     """
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
-    # Ejecutar async
-    stats: dict[str, Any] = await orchestrator.get_session_stats()
+    # Ejecutar async con nest_asyncio
+    loop = asyncio.get_event_loop()
+    stats: dict[str, Any] = loop.run_until_complete(orchestrator.get_session_stats())
 
     return jsonify(stats), HTTPStatus.OK
 
 @bp.route('/session/state/<user_id>/<session_id>', methods=['GET'])
-async def get_session_state(user_id, session_id) -> tuple[Response, HTTPStatus]:
+def get_session_state(user_id, session_id) -> tuple[Response, HTTPStatus]:
     """
     Endpoint de debug para ver el estado (state) de una sesión.
 
@@ -152,8 +154,9 @@ async def get_session_state(user_id, session_id) -> tuple[Response, HTTPStatus]:
     """
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
-    # Obtener sesión
-    remote_session = await orchestrator.get_user_session(user_id, session_id)
+    # Obtener sesión con nest_asyncio
+    loop = asyncio.get_event_loop()
+    remote_session = loop.run_until_complete(orchestrator.get_user_session(user_id, session_id))
 
     if not remote_session:
         return jsonify({
@@ -188,7 +191,7 @@ def cleanup_sessions() -> tuple[Response, HTTPStatus]:
     }), HTTPStatus.OK
 
 @bp.route('/history/<user_id>/<session_id>/raw', methods=['GET'])
-async def get_raw_conversation_history(user_id: str, session_id: str) -> tuple[Response, HTTPStatus]:
+def get_raw_conversation_history(user_id: str, session_id: str) -> tuple[Response, HTTPStatus]:
     """
     Endpoint de DEBUG: Obtiene el historial RAW sin filtrar para investigar estructura de eventos.
 
@@ -197,10 +200,10 @@ async def get_raw_conversation_history(user_id: str, session_id: str) -> tuple[R
     """
     orchestrator: LLMOrchestrator = current_app.orchestrator
 
-    # Obtener eventos raw desde session manager
+    # Obtener eventos raw desde session manager con nest_asyncio
     session_manager: SessionManager = orchestrator.session_manager
-
-    events = await session_manager.get_conversation_history(session_id=session_id, user_id=user_id)
+    loop = asyncio.get_event_loop()
+    events = loop.run_until_complete(session_manager.get_conversation_history(session_id=session_id, user_id=user_id))
 
     # Convertir eventos a diccionarios serializables
     raw_events = []
@@ -267,7 +270,7 @@ async def get_raw_conversation_history(user_id: str, session_id: str) -> tuple[R
     }), HTTPStatus.OK
 
 @bp.route('/history/<user_id>/<session_id>', methods=['GET'])
-async def get_conversation_history(user_id: str, session_id: str) -> tuple[Response, HTTPStatus]:
+def get_conversation_history(user_id: str, session_id: str) -> tuple[Response, HTTPStatus]:
     """
     Obtiene el historial de conversación con paginación.
 
@@ -287,8 +290,9 @@ async def get_conversation_history(user_id: str, session_id: str) -> tuple[Respo
     limit = min(int(request.args.get('limit', 20)), 100)  # Max 100 mensajes
     before_event_id = request.args.get('before_event_id')  # Para paginación
 
-    # Obtener historial completo
-    full_history: list[dict[str, Any]] = await orchestrator.get_conversation_history(user_id, session_id)
+    # Obtener historial completo con nest_asyncio
+    loop = asyncio.get_event_loop()
+    full_history: list[dict[str, Any]] = loop.run_until_complete(orchestrator.get_conversation_history(user_id, session_id))
 
     if not full_history:
         return jsonify({
