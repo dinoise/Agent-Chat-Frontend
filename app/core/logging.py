@@ -172,6 +172,7 @@ def _suppress_noisy_loggers() -> None:
         'google.auth',
         'google.api_core',
         'google.genai.types',      # Google Gen AI SDK warnings
+        'google.genai._api_client', # Google Gen AI API client
 
         # Python stdlib
         'asyncio',                 # AsyncIO selector logs
@@ -182,6 +183,10 @@ def _suppress_noisy_loggers() -> None:
 
     for logger_name in noisy_loggers:
         logging.getLogger(logger_name).setLevel(logging.WARNING)
+
+    # Also suppress asyncio warnings at the Python warnings level
+    import warnings
+    warnings.filterwarnings('ignore', category=RuntimeWarning, module='asyncio')
 
 
 def get_logger(name: str) -> logging.Logger:
