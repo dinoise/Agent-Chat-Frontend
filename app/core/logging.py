@@ -158,13 +158,26 @@ def _suppress_noisy_loggers() -> None:
     Reduce log noise from third-party libraries.
 
     Sets higher log levels for commonly verbose loggers.
+    This prevents DEBUG/INFO spam from libraries that log too much.
     """
     noisy_loggers = [
+        # HTTP & Network libraries
         'urllib3',
+        'httpcore.connection',     # HTTP connection logs
+        'httpcore.http11',         # HTTP/1.1 protocol logs
+        'httpcore',                # General httpcore logs
+        'httpx',                   # HTTPX client logs
+
+        # Google Cloud libraries
         'google.auth',
         'google.api_core',
-        'google.genai.types',  # Suppress Google Gen AI SDK warnings
-        'werkzeug',  # Flask's built-in server
+        'google.genai.types',      # Google Gen AI SDK warnings
+
+        # Python stdlib
+        'asyncio',                 # AsyncIO selector logs
+
+        # Web frameworks
+        'werkzeug',                # Flask's built-in server
     ]
 
     for logger_name in noisy_loggers:
