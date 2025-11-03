@@ -825,8 +825,6 @@ async function loadConversationHistory(beforeEventId = null) {
         const data = await response.json();
         console.info(`Cargados ${data.messages.length} mensajes del historial`);
         
-        console.debug( data )
-
         // Actualizar estado de paginación
         hasMoreHistory = data.has_more;
 

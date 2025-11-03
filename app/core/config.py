@@ -79,6 +79,22 @@ class Settings(BaseSettings):
         description="Flask secret key for sessions"
     )
 
+    # ==================== Model Armor Configuration ====================
+    MODEL_ARMOR_ENABLED: bool = Field(
+        default=True,
+        description="Enable/disable Model Armor validation"
+    )
+
+    MODEL_ARMOR_TEMPLATE_ID: str | None = Field(
+        default=None,
+        description="Model Armor template ID for content filtering"
+    )
+
+    MODEL_ARMOR_FAIL_CLOSED: bool = Field(
+        default=True,
+        description="If True, block requests when Model Armor fails. If False, allow requests on error."
+    )
+
     # ==================== Computed Properties ====================
 
     @computed_field
@@ -118,3 +134,5 @@ print(f"   └─ Location: {'Local' if settings.IS_LOCAL else 'Cloud Run'}")
 print(f"   └─ Project ID: {settings.GOOGLE_CLOUD_PROJECT or 'Not set'}")
 print(f"   └─ Cloud Location: {settings.GOOGLE_CLOUD_LOCATION}")
 print(f"   └─ Agent Engine ID: {settings.AGENT_ENGINE_ID or 'Not set'}")
+print(f"   └─ Model Armor: {'Enabled' if settings.MODEL_ARMOR_ENABLED else 'Disabled'}")
+print(f"   └─ Model Armor Template: {settings.MODEL_ARMOR_TEMPLATE_ID or 'Not set'}")

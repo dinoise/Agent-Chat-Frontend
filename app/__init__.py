@@ -5,6 +5,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 # App
 from core import settings
 from llm_orchestrator import LLMOrchestrator
+from security import ModelArmorHandler
 
 def create_app() -> Flask:
     app = Flask(__name__)
@@ -30,5 +31,18 @@ def create_app() -> Flask:
         location=settings.GOOGLE_CLOUD_LOCATION,
         resource_id=settings.AGENT_ENGINE_ID
     )
+
+    # Init Model Armor handler for security validation
+    if settings.MODEL_ARMOR_ENABLED and settings.MODEL_ARMOR_TEMPLATE_ID:
+        app.model_armor = ModelArmorHandler(
+            project_id=settings.GOOGLE_CLOUD_PROJECT,
+            location=settings.GOOGLE_CLOUD_LOCATION,
+            template_id=settings.MODEL_ARMOR_TEMPLATE_ID,
+            fail_closed=settings.MODEL_ARMOR_FAIL_CLOSED
+        )
+        print(f"🛡️  Model Armor enabled with template: {settings.MODEL_ARMOR_TEMPLATE_ID}")
+    else:
+        app.model_armor = None
+        print("⚠️  Model Armor disabled")
 
     return app

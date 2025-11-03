@@ -13,6 +13,7 @@ from .session_manager import SessionManager
 
 logger = get_logger(__name__)
 
+
 class LLMOrchestrator:
     def __init__(self, project_id: str, location: str, resource_id: str):
         """
@@ -87,6 +88,10 @@ class LLMOrchestrator:
         events: List[Event] = await self.session_manager.get_conversation_history(session_id=session_id, user_id=user_id)
         
         formatted_history: List[Dict[str, Any]] = await self._get_formatted_conversation_history(events)
+
+        if not formatted_history:
+            logger.info(f"No hay historial formateado para session_id: {session_id}")
+            return []
 
         return formatted_history
     
