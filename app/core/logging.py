@@ -171,6 +171,7 @@ def _suppress_noisy_loggers() -> None:
         # Google Cloud libraries
         'google.auth',
         'google.api_core',
+        'google_adk.google.adk.models.registry', # Google ADK model registry logs
         'google.genai.types',      # Google Gen AI SDK warnings
         'google.genai._api_client', # Google Gen AI API client
 
