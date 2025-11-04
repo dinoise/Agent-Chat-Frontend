@@ -10,8 +10,12 @@ from flask import Blueprint, jsonify, request, session, current_app, Response, s
 from http import HTTPStatus
 from llm_orchestrator import LLMOrchestrator
 from llm_orchestrator.session_manager import SessionManager
-from security import ModelArmorHandler
-
+from security import (
+    ModelArmorHandler,
+    build_security_response,
+    build_image_security_response
+)
+from core import settings
 from utils import get_or_create_event_loop
 
 # Permitir event loops anidados (necesario para gevent + asyncio)
@@ -61,11 +65,21 @@ def handle_response() -> tuple[Response, HTTPStatus] | Response:
                 f"Model Armor blocked prompt for user {user_id} - "
                 f"Category: {error_category}"
             )
-            return jsonify({
-                "error": "Tu solicitud contiene contenido que viola nuestras políticas de seguridad",
-                "category": "security_violation",
-                "details": error_category
-            }), HTTPStatus.UNPROCESSABLE_ENTITY
+
+            # Construir respuesta estructurada
+            response_data = build_security_response(
+                error_category=error_category,
+                content_type="prompt",
+                context={
+                    "user_id": user_id,
+                    "session_id": session_id,
+                    "has_images": len(images_data) > 0,
+                    "endpoint": "/api/llm/call"
+                },
+                include_debug=(settings.FLASK_ENV == "dev")
+            )
+
+            return jsonify(response_data), HTTPStatus.UNPROCESSABLE_ENTITY
 
         # Use sanitized prompt (may have been modified by Model Armor)
         if sanitized_prompt != prompt:
@@ -73,9 +87,8 @@ def handle_response() -> tuple[Response, HTTPStatus] | Response:
             prompt = sanitized_prompt
 
     # Procesar imágenes si las hay
-    processed_images = None
+    processed_images = []
     if images_data:
-        processed_images = []
         for img_data in images_data:
             try:
                 image_bytes = base64.b64decode(img_data["data"])
@@ -96,11 +109,21 @@ def handle_response() -> tuple[Response, HTTPStatus] | Response:
                             f"Model Armor blocked image for user {user_id} - "
                             f"Image: {display_name}, Category: {error_category}"
                         )
-                        return jsonify({
-                            "error": f"La imagen '{display_name}' contiene contenido no permitido",
-                            "category": "security_violation",
-                            "details": error_category
-                        }), HTTPStatus.UNPROCESSABLE_ENTITY
+
+                        # Construir respuesta estructurada para imagen
+                        response_data = build_image_security_response(
+                            error_category=error_category,
+                            image_name=display_name,
+                            context={
+                                "user_id": user_id,
+                                "session_id": session_id,
+                                "mime_type": mime_type,
+                                "endpoint": "/api/llm/call"
+                            },
+                            include_debug=(settings.FLASK_ENV == "dev")
+                        )
+
+                        return jsonify(response_data), HTTPStatus.UNPROCESSABLE_ENTITY
 
                     # Use sanitized image if it was modified
                     if sanitized_bytes:

@@ -13,8 +13,9 @@ Usage:
     logger.debug("Debug information")
     logger.error("An error occurred")
 """
-import logging
 import sys
+import logging
+import warnings
 
 from core.config import settings
 
@@ -186,7 +187,6 @@ def _suppress_noisy_loggers() -> None:
         logging.getLogger(logger_name).setLevel(logging.WARNING)
 
     # Also suppress asyncio warnings at the Python warnings level
-    import warnings
     warnings.filterwarnings('ignore', category=RuntimeWarning, module='asyncio')
 
 

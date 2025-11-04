@@ -120,7 +120,7 @@ class ModelArmorHandler:
             )
 
             # Check if content was flagged
-            is_safe = sanitization_result.filter_match_state != modelarmor_v1.FilterMatchState.MATCH_FOUND
+            is_safe: bool = sanitization_result.filter_match_state != modelarmor_v1.FilterMatchState.MATCH_FOUND
             logger.debug(f"Content safety check - Is safe: {is_safe}")
 
             # Get sanitized text (may be modified by Model Armor)
