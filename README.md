@@ -25,8 +25,10 @@ API Flask para orquestación de agentes de IA conversacionales usando Google Clo
 - Gestión de sesiones persistentes en Vertex AI Session Service
 - Streaming de respuestas en tiempo real con Server-Sent Events (SSE)
 - Soporte multimodal: procesamiento de texto e imágenes
+- **🛡️ Google Cloud Model Armor**: Protección contra prompt injection, jailbreak, y contenido malicioso
 - **Sistema de logging centralizado con soporte para Cloud Logging**
 - **Configuración con Pydantic Settings para validación automática**
+- **Frontend modular con ES6 modules** para mejor mantenibilidad
 - Interfaz web incluida para pruebas
 - Deployment optimizado con Docker y Gunicorn
 - Logs estructurados con niveles configurables (DEBUG, INFO, WARNING, ERROR)
@@ -122,6 +124,10 @@ mk-srv-agent-frontend/
 │   │   ├── __init__.py
 │   │   ├── llm_orchestrator.py  # Orquestador principal de LLM
 │   │   └── session_manager.py   # Gestión de sesiones Vertex AI
+│   ├── security/                # 🛡️ Módulo de seguridad (Model Armor)
+│   │   ├── __init__.py
+│   │   ├── model_armor_handler.py  # Handler de Model Armor
+│   │   └── security_responses.py   # Respuestas estructuradas de seguridad
 │   ├── utils/
 │   │   ├── __init__.py
 │   │   └── utils.py             # Utilidades (Secret Manager, BigQuery, etc.)
@@ -130,7 +136,16 @@ mk-srv-agent-frontend/
 │   │   │   ├── input.css        # CSS fuente de Tailwind (editar este)
 │   │   │   └── output.css       # CSS compilado (generado automáticamente)
 │   │   ├── js/
-│   │   │   └── index.js         # JavaScript frontend
+│   │   │   ├── index.js         # JavaScript frontend (orchestrator)
+│   │   │   └── modules/         # 📦 Módulos ES6
+│   │   │       ├── utils.js     # Utilidades
+│   │   │       ├── ui.js        # Controles de UI
+│   │   │       ├── session.js   # Manejo de sesión
+│   │   │       ├── images.js    # Manejo de imágenes
+│   │   │       ├── messages.js  # Renderizado de mensajes
+│   │   │       ├── security.js  # Notificaciones de seguridad
+│   │   │       ├── history.js   # Carga de historial
+│   │   │       └── streaming.js # SSE streaming
 │   │   └── imgs/                # Imágenes estáticas
 │   └── templates/               # Templates HTML (con Tailwind)
 ├── requirements.txt             # Dependencias de Python
@@ -150,6 +165,8 @@ mk-srv-agent-frontend/
 - **`config/` → `core/`**: Carpeta renombrada para mejor organización
 - **Pydantic Settings**: Configuración con validación automática de tipos
 - **Sistema de Logging Centralizado**: Logger con colores en local y Cloud Logging en producción
+- **🛡️ `security/`**: Nuevo módulo para Model Armor (validación de inputs/outputs)
+- **📦 `static/js/modules/`**: Frontend modularizado en 8 módulos ES6 especializados
 
 ---
 
@@ -172,6 +189,11 @@ GOOGLE_CLOUD_LOCATION="us-central1"
 
 # Vertex AI Agent Engine
 AGENT_ENGINE_ID="tu-agent-engine-id"
+
+# 🛡️ Model Armor (Seguridad)
+MODEL_ARMOR_ENABLED="True"         # Habilitar/deshabilitar Model Armor
+MODEL_ARMOR_TEMPLATE_ID="tu-template-id"  # ID del template de Model Armor
+MODEL_ARMOR_FAIL_CLOSED="True"     # Si falla Model Armor, bloquear (True) o permitir (False)
 
 # Seguridad
 SECRET_KEY="tu-secret-key-para-sesiones"
@@ -251,6 +273,100 @@ gunicorn --bind 0.0.0.0:8080 --timeout 300 --workers 2 app.main:app
 - Integración automática con Google Cloud Logging
 - Nivel INFO por defecto
 - Logs centralizados en Cloud Logging Explorer
+
+---
+
+## 🛡️ Model Armor - Protección de Seguridad
+
+### ¿Qué es Model Armor?
+
+Google Cloud Model Armor protege tu aplicación contra:
+- **Prompt Injection**: Intentos de manipular el comportamiento del LLM
+- **Jailbreak**: Eludir políticas de seguridad
+- **Contenido Malicioso**: SQL injection, command injection, etc.
+- **Data Leakage**: Exposición de información sensible en respuestas
+- **Imágenes Inapropiadas**: Contenido visual no seguro
+
+### Validación en 2 Niveles
+
+1. **Input Validation** (antes de enviar al LLM):
+   - Valida prompts de texto
+   - Valida imágenes subidas
+   - Bloquea contenido malicioso antes de procesar
+
+2. **Output Validation** (respuestas del LLM):
+   - Valida cada chunk de respuesta durante streaming
+   - Detecta y bloquea data leakage
+   - Sanitiza contenido sensible automáticamente
+
+### Configuración
+
+```bash
+# .env
+MODEL_ARMOR_ENABLED="True"
+MODEL_ARMOR_TEMPLATE_ID="tu-template-id"
+MODEL_ARMOR_FAIL_CLOSED="True"  # Bloquear si falla (recomendado para producción)
+```
+
+### Códigos de Error
+
+| Código | Descripción |
+|--------|-------------|
+| MA_001 | Prompt injection detectado |
+| MA_002 | Intento de jailbreak |
+| MA_003 | SQL injection |
+| MA_006 | Contenido dañino |
+| MA_008 | Imagen inapropiada |
+| MA_RESPONSE_BLOCKED | Respuesta del LLM bloqueada |
+
+Para más detalles, ver:
+- `RESPONSE_VALIDATION_README.md` - Validación de respuestas
+- `SECURITY_RESPONSES_README.md` - Respuestas estructuradas
+
+---
+
+## 📦 Frontend Modular
+
+### Arquitectura ES6 Modules
+
+El frontend está modularizado en **8 módulos especializados** para mejor mantenibilidad:
+
+```
+static/js/
+├── index.js (238 líneas)        # Orchestrator principal
+└── modules/
+    ├── utils.js (45 líneas)      # Utilidades (escapeHtml, base64, scroll)
+    ├── ui.js (133 líneas)        # Controles de UI, dark mode, loading
+    ├── session.js (91 líneas)    # Manejo de user_id y session_id
+    ├── images.js (120 líneas)    # Selección y preview de imágenes
+    ├── messages.js (232 líneas)  # Renderizado de mensajes y markdown
+    ├── security.js (172 líneas)  # Notificaciones de seguridad
+    ├── history.js (216 líneas)   # Carga de historial con paginación
+    └── streaming.js (300 líneas) # SSE streaming y reset
+```
+
+### Ventajas de la Modularización
+
+- ✅ **Mantenibilidad**: Cada módulo tiene una responsabilidad única
+- ✅ **Testing**: Módulos testeables de forma independiente
+- ✅ **Reutilización**: Funciones importables donde se necesiten
+- ✅ **Colaboración**: Múltiples desarrolladores sin conflictos
+- ✅ **Escalabilidad**: Fácil agregar nuevas funcionalidades
+
+### Ejemplo de Uso
+
+```javascript
+// Importar módulos necesarios
+import { showLoading, disableInputControls } from './modules/ui.js';
+import { addMessageToUI } from './modules/messages.js';
+import { askQuestionStream } from './modules/streaming.js';
+
+// Usar funciones
+disableInputControls(sendButton, imageButton);
+showLoading(true, loadingIndicator, chatMain);
+
+await askQuestionStream(prompt, images, onChunk, onComplete, onError);
+```
 
 ---
 
@@ -464,6 +580,25 @@ gcloud run deploy mk-srv-agent-frontend \
 ---
 
 ## Mejoras Recientes
+
+### v2.2 - Seguridad y Modularización (2025)
+
+- ✅ **🛡️ Google Cloud Model Armor**:
+  - Validación de inputs (prompts, imágenes)
+  - Validación de outputs (respuestas del LLM)
+  - 10 códigos de error específicos (MA_001 - MA_009)
+  - Respuestas estructuradas user-friendly
+  - Notificaciones visuales en frontend
+- ✅ **📦 Frontend Modularizado**:
+  - De 1 archivo (1,230 líneas) → 9 archivos modulares
+  - 8 módulos ES6 especializados
+  - Mejor mantenibilidad y testing
+  - Arquitectura escalable
+- ✅ **Mejoras de UX en Seguridad**:
+  - Notificaciones animadas con sugerencias
+  - Re-habilitación de controles para reintentar
+  - Analytics tracking de violaciones
+  - Auto-dismiss después de 10 segundos
 
 ### v2.1 - Migración a Tailwind CSS (2025)
 
