@@ -24,14 +24,6 @@ def create_app() -> Flask:
     from routes import init_app_routes
     init_app_routes(app)
 
-    # Init the orchestrator for the LLM
-    app.secret_key = settings.SECRET_KEY
-    app.orchestrator = LLMOrchestrator(
-        project_id=settings.GOOGLE_CLOUD_PROJECT,
-        location=settings.GOOGLE_CLOUD_LOCATION,
-        resource_id=settings.AGENT_ENGINE_ID
-    )
-
     # Init Model Armor handler for security validation
     if settings.MODEL_ARMOR_ENABLED and settings.MODEL_ARMOR_TEMPLATE_ID:
         app.model_armor = ModelArmorHandler(
@@ -44,5 +36,14 @@ def create_app() -> Flask:
     else:
         app.model_armor = None
         print("⚠️  Model Armor disabled")
+
+    # Init the orchestrator for the LLM (after Model Armor)
+    app.secret_key = settings.SECRET_KEY
+    app.orchestrator = LLMOrchestrator(
+        project_id=settings.GOOGLE_CLOUD_PROJECT,
+        location=settings.GOOGLE_CLOUD_LOCATION,
+        resource_id=settings.AGENT_ENGINE_ID,
+        model_armor_handler=app.model_armor  # Pass Model Armor to orchestrator
+    )
 
     return app
