@@ -269,7 +269,7 @@ class LLMOrchestrator:
                     continue
 
                 # 2. Si content_parts está vacío, filtrar
-                if len(event.content.parts) == 0:
+                if event.content is None or not hasattr(event.content, 'parts') or len(event.content.parts) == 0:
                     logger.debug(f"Evento filtrado (content.parts vacío) - ID: {event_id}, Author: {author}")
                     continue
 
