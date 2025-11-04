@@ -3,6 +3,7 @@
 ##########################
 google-cloud-secret-manager>=2.24.0
 google-cloud-logging>=3.12.1
+google-cloud-modelarmor>=0.3.0
 
 #############################
 # Web Framework & Deployment

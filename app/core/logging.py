@@ -13,8 +13,9 @@ Usage:
     logger.debug("Debug information")
     logger.error("An error occurred")
 """
-import logging
 import sys
+import logging
+import warnings
 
 from core.config import settings
 
@@ -171,6 +172,7 @@ def _suppress_noisy_loggers() -> None:
         # Google Cloud libraries
         'google.auth',
         'google.api_core',
+        'google_adk.google.adk.models.registry', # Google ADK model registry logs
         'google.genai.types',      # Google Gen AI SDK warnings
         'google.genai._api_client', # Google Gen AI API client
 
@@ -185,7 +187,6 @@ def _suppress_noisy_loggers() -> None:
         logging.getLogger(logger_name).setLevel(logging.WARNING)
 
     # Also suppress asyncio warnings at the Python warnings level
-    import warnings
     warnings.filterwarnings('ignore', category=RuntimeWarning, module='asyncio')
 
 

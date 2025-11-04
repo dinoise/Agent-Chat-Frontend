@@ -8,17 +8,24 @@ from collections.abc import AsyncGenerator
 from google.adk.events import Event, EventActions
 from google.adk.sessions.session import Session
 
-from core import get_logger
+from core import get_logger, settings
 from .session_manager import SessionManager
 
 logger = get_logger(__name__)
 
+
 class LLMOrchestrator:
-    def __init__(self, project_id: str, location: str, resource_id: str):
+    def __init__(self, project_id: str, location: str, resource_id: str, model_armor_handler=None):
         """
         Inicializa el orquestador LLM.
 
         Sin cache - siempre consulta Vertex AI para estado actualizado en tiempo real.
+
+        Args:
+            project_id: Google Cloud project ID
+            location: Google Cloud location
+            resource_id: Agent Engine ID
+            model_armor_handler: Optional ModelArmorHandler for response validation
         """
         # Inicializar el cliente de Vertex AI con el nuevo patrón
         self.client = vertexai.Client(project=project_id, location=location)
@@ -36,8 +43,14 @@ class LLMOrchestrator:
             app_name=resource_id  # El AGENT_ENGINE_ID
         )
 
+        # Guardar Model Armor handler para validación de respuestas
+        self.model_armor = model_armor_handler
+
         logger.info(f"Conectado al agente remoto: {resource_name}")
         logger.info(f"SessionManager inicializado - Sin cache, siempre consulta Vertex AI")
+
+        if self.model_armor:
+            logger.info("Model Armor habilitado para validación de respuestas del LLM")
 
     async def get_user_session(self, user_id: str, session_id: str) -> Session | None:
         """
@@ -87,6 +100,10 @@ class LLMOrchestrator:
         events: List[Event] = await self.session_manager.get_conversation_history(session_id=session_id, user_id=user_id)
         
         formatted_history: List[Dict[str, Any]] = await self._get_formatted_conversation_history(events)
+
+        if not formatted_history:
+            logger.info(f"No hay historial formateado para session_id: {session_id}")
+            return []
 
         return formatted_history
     
@@ -409,20 +426,52 @@ class LLMOrchestrator:
 
     def _process_single_event(self, event: dict):
         """Procesa un solo evento del stream"""
-        
+
         # Verificar si el evento tiene la estructura esperada
-        if ('content' in event and 
-            'parts' in event['content'] and 
-            isinstance(event['content']['parts'], list) and 
+        if ('content' in event and
+            'parts' in event['content'] and
+            isinstance(event['content']['parts'], list) and
             len(event['content']['parts']) > 0):
-            
+
             # Obtener la primera parte (puede haber múltiples partes)
             first_part = event['content']['parts'][0]
-            
+
             # Procesar texto si está presente
             if 'text' in first_part and first_part['text']:
                 text_part: str = first_part['text']
                 logger.debug(f"Evento de texto: {text_part}")
+
+                # ==================== MODEL ARMOR RESPONSE VALIDATION ====================
+                # Validar respuesta del LLM con Model Armor si está habilitado
+                if self.model_armor and event.get('content', {}).get('role') == 'model':
+                    logger.debug("Validating LLM response with Model Armor")
+
+                    is_safe, sanitized_text, error_category = self.model_armor.sanitize_response(
+                        response_text=text_part
+                    )
+
+                    if not is_safe:
+                        logger.warning(
+                            f"Model Armor blocked LLM response - Category: {error_category}"
+                        )
+                        # Retornar evento de error de seguridad
+                        return {
+                            "type": "security_error",
+                            "content": "La respuesta generada no pudo ser completada por razones de seguridad",
+                            "metadata": {
+                                "error": "security_violation",
+                                "error_code": "MA_RESPONSE_BLOCKED",
+                                "category": error_category,
+                                "can_retry": True,
+                                "retry_suggestion": "Por favor, intenta reformular tu pregunta de manera diferente"
+                            }
+                        }
+
+                    # Si la respuesta fue sanitizada, usar el texto sanitizado
+                    if sanitized_text != text_part:
+                        logger.info("Model Armor sanitized LLM response")
+                        text_part = sanitized_text
+
                 return {
                     "type": "text_chunk",
                     "content": text_part,

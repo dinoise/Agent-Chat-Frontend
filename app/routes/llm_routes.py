@@ -1,20 +1,27 @@
 import json
 import base64
 import asyncio
-import logging
 import nest_asyncio
 
+from core import get_logger
+from logging import Logger
 from typing import Any
 from flask import Blueprint, jsonify, request, session, current_app, Response, stream_with_context
 from http import HTTPStatus
 from llm_orchestrator import LLMOrchestrator
 from llm_orchestrator.session_manager import SessionManager
+from security import (
+    ModelArmorHandler,
+    build_security_response,
+    build_image_security_response
+)
+from core import settings
 from utils import get_or_create_event_loop
 
 # Permitir event loops anidados (necesario para gevent + asyncio)
 nest_asyncio.apply()
 
-logger = logging.getLogger(__name__)
+logger: Logger = get_logger(__name__)
 bp = Blueprint('llm', __name__, url_prefix='/api/llm')
 
 @bp.route('/call', methods=['POST'])
@@ -38,20 +45,97 @@ def handle_response() -> tuple[Response, HTTPStatus] | Response:
         return jsonify({"error": "User ID required"}), HTTPStatus.BAD_REQUEST
 
     orchestrator: LLMOrchestrator = current_app.orchestrator
+    model_armor: ModelArmorHandler | None = current_app.model_armor
+
+    # ==================== MODEL ARMOR VALIDATION ====================
+    # Validate user prompt with Model Armor before processing
+    if prompt and model_armor:
+        is_safe, sanitized_prompt, error_category = model_armor.sanitize_prompt(
+            prompt=prompt,
+            context={
+                "user_id": user_id,
+                "session_id": session_id,
+                "has_images": len(images_data) > 0,
+                "endpoint": "/api/llm/call"
+            }
+        )
+
+        if not is_safe:
+            logger.warning(
+                f"Model Armor blocked prompt for user {user_id} - "
+                f"Category: {error_category}"
+            )
+
+            # Construir respuesta estructurada
+            response_data = build_security_response(
+                error_category=error_category,
+                content_type="prompt",
+                context={
+                    "user_id": user_id,
+                    "session_id": session_id,
+                    "has_images": len(images_data) > 0,
+                    "endpoint": "/api/llm/call"
+                },
+                include_debug=(settings.FLASK_ENV == "dev")
+            )
+
+            return jsonify(response_data), HTTPStatus.UNPROCESSABLE_ENTITY
+
+        # Use sanitized prompt (may have been modified by Model Armor)
+        if sanitized_prompt != prompt:
+            logger.info(f"Model Armor sanitized prompt for user {user_id}")
+            prompt = sanitized_prompt
 
     # Procesar imágenes si las hay
-    processed_images = None
+    processed_images = []
     if images_data:
-        processed_images = []
         for img_data in images_data:
             try:
                 image_bytes = base64.b64decode(img_data["data"])
+                mime_type = img_data.get("mime_type", "image/jpeg")
+                display_name = img_data.get("display_name", "image")
+
+                # ==================== MODEL ARMOR IMAGE VALIDATION ====================
+                # Validate image with Model Armor if enabled
+                if model_armor:
+                    is_safe, sanitized_bytes, error_category = model_armor.sanitize_document(
+                        file_data=image_bytes,
+                        mime_type=mime_type,
+                        display_name=display_name
+                    )
+
+                    if not is_safe:
+                        logger.warning(
+                            f"Model Armor blocked image for user {user_id} - "
+                            f"Image: {display_name}, Category: {error_category}"
+                        )
+
+                        # Construir respuesta estructurada para imagen
+                        response_data = build_image_security_response(
+                            error_category=error_category,
+                            image_name=display_name,
+                            context={
+                                "user_id": user_id,
+                                "session_id": session_id,
+                                "mime_type": mime_type,
+                                "endpoint": "/api/llm/call"
+                            },
+                            include_debug=(settings.FLASK_ENV == "dev")
+                        )
+
+                        return jsonify(response_data), HTTPStatus.UNPROCESSABLE_ENTITY
+
+                    # Use sanitized image if it was modified
+                    if sanitized_bytes:
+                        logger.info(f"Model Armor sanitized image: {display_name}")
+                        image_bytes = sanitized_bytes
+
                 processed_images.append({
                     "data": image_bytes,
-                    "mime_type": img_data.get("mime_type", "image/jpeg"),
-                    "display_name": img_data.get("display_name", "image")
+                    "mime_type": mime_type,
+                    "display_name": display_name
                 })
-                logger.debug(f"Procesada imagen: {img_data.get('display_name', 'sin_nombre')} - {len(image_bytes)} bytes")
+                logger.debug(f"Procesada imagen: {display_name} - {len(image_bytes)} bytes")
             except Exception as e:
                 logger.error(f"Error procesando imagen: {e}")
                 continue
