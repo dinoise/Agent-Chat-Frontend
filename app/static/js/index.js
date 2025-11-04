@@ -115,6 +115,9 @@ async function submitMessage() {
     // Add message to UI (including images if any)
     addMessageToUI("human", msg, getSelectedImages(), {}, chatMessages, loadingIndicator, chatMain);
 
+    // Hide prompt samples when user sends first message
+    togglePromptSamples(promptSamplesContainer);
+
     // Clear input and images
     messageInput.value = '';
     const imagesToSend = [...getSelectedImages()]; // Copy before clearing
