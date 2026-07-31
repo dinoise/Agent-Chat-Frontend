@@ -67,6 +67,11 @@ bower_components/
 jspm_packages/
 
 ####################
+# Build Outputs #
+####################
+app/static/css/output.css
+
+####################
 # Testing & Coverage #
 ####################
 .coverage

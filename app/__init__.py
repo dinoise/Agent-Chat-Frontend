@@ -3,18 +3,20 @@ from flask import Flask
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 # App
-from config import config_by_name
+from core import settings
 from llm_orchestrator import LLMOrchestrator
+from security import ModelArmorHandler
 
-# Aux libraries
-from os import environ
-
-# LangChaing libraries
-from langchain_google_vertexai import VertexAIEmbeddings
-
-def create_app(config_name) -> Flask:
+def create_app() -> Flask:
     app = Flask(__name__)
-    app.config.from_object(config_by_name[config_name])
+
+    # Note: With Pydantic Settings, we don't use app.config.from_object()
+    # Instead, we access settings directly as a singleton
+    # But we can still copy some values to app.config if needed for Flask compatibility
+    app.config['FLASK_ENV'] = settings.FLASK_ENV
+    app.config['PROJECT_ID'] = settings.GOOGLE_CLOUD_PROJECT
+    app.config['LOCATION'] = settings.GOOGLE_CLOUD_LOCATION
+    app.config['AGENT_ENGINE_ID'] = settings.AGENT_ENGINE_ID
 
     app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
@@ -22,13 +24,26 @@ def create_app(config_name) -> Flask:
     from routes import init_app_routes
     init_app_routes(app)
 
-    # Init the orchestrator for the LLM
-    app.secret_key = environ.get('SECRET_KEY', None)
-    app.orchestrator = LLMOrchestrator(resource_id=app.config.get("AGENT_ENGINE_ID"))
+    # Init Model Armor handler for security validation
+    if settings.MODEL_ARMOR_ENABLED and settings.MODEL_ARMOR_TEMPLATE_ID:
+        app.model_armor = ModelArmorHandler(
+            project_id=settings.GOOGLE_CLOUD_PROJECT,
+            location=settings.GOOGLE_CLOUD_LOCATION,
+            template_id=settings.MODEL_ARMOR_TEMPLATE_ID,
+            fail_closed=settings.MODEL_ARMOR_FAIL_CLOSED
+        )
+        print(f"🛡️  Model Armor enabled with template: {settings.MODEL_ARMOR_TEMPLATE_ID}")
+    else:
+        app.model_armor = None
+        print("⚠️  Model Armor disabled")
 
-    # Init embed service
-    app.embed_service = VertexAIEmbeddings(
-        model_name=app.config.get("EMBEDDING_MODEL_NAME")
+    # Init the orchestrator for the LLM (after Model Armor)
+    app.secret_key = settings.SECRET_KEY
+    app.orchestrator = LLMOrchestrator(
+        project_id=settings.GOOGLE_CLOUD_PROJECT,
+        location=settings.GOOGLE_CLOUD_LOCATION,
+        resource_id=settings.AGENT_ENGINE_ID,
+        model_armor_handler=app.model_armor  # Pass Model Armor to orchestrator
     )
 
     return app

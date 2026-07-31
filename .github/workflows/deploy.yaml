@@ -1,0 +1,84 @@
+name: CI/CD for Google Cloud Run
+
+on:
+  push:
+    branches:
+      - master
+      - dev
+
+jobs:
+  build-and-deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v2
+
+      - name: Authenticate with Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.PROJECT_ID }}
+
+      - name: Configure Docker to use the Google Cloud CLI
+        run: gcloud auth configure-docker ${{ secrets.REGION }}-docker.pkg.dev
+
+      - name: Build the Docker image (Production)
+        if: ${{ github.ref == 'refs/heads/master' }}
+        run: |
+          docker build -t ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-prod .
+
+      - name: Build the Docker image (Development)
+        if: ${{ github.ref == 'refs/heads/dev' }}
+        run: |
+          docker build -t ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-dev .
+
+      - name: Push Docker image to Google Artifact Registry (Production)
+        if: ${{ github.ref == 'refs/heads/master' }}
+        run: |
+          docker push ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-prod
+
+      - name: Push Docker image to Google Artifact Registry (Development)
+        if: ${{ github.ref == 'refs/heads/dev' }}
+        run: |
+          docker push ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-dev
+
+      - name: Deploy to Cloud Run (Production)
+        if: ${{ github.ref == 'refs/heads/master' }}
+        run: |
+          gcloud run deploy ${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-prod \
+            --image ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-prod:latest \
+            --platform managed \
+            --region ${{ secrets.REGION }} \
+            --set-env-vars "\
+              FLASK_ENV=prod,\
+              SECRET_KEY=${{ secrets.SECRET_KEY }},\
+              CLOUD_VAR=true,\
+              GOOGLE_CLOUD_PROJECT=${{ secrets.PROJECT_ID }},\
+              AGENT_ENGINE_ID=${{ secrets.AGENT_ENGINE_ID }},\
+              MODEL_ARMOR_ENABLED=${{ secrets.MODEL_ARMOR_ENABLED }},\
+              MODEL_ARMOR_TEMPLATE_ID=${{ secrets.MODEL_ARMOR_TEMPLATE_ID }},\
+              MODEL_ARMOR_FAIL_CLOSED=${{ secrets.MODEL_ARMOR_FAIL_CLOSED }}" \
+            --allow-unauthenticated
+
+      - name: Deploy to Cloud Run (Development)
+        if: ${{ github.ref == 'refs/heads/dev' }}
+        run: |
+          gcloud run deploy ${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-dev \
+            --image ${{ secrets.REGION }}-docker.pkg.dev/${{ secrets.PROJECT_ID }}/${{ secrets.REPO_NAME_GCR }}/${{ secrets.IMAGE_SRV_AGENT_FRONTEND }}-dev:latest \
+            --platform managed \
+            --region ${{ secrets.REGION }} \
+            --set-env-vars "\
+              FLASK_ENV=dev,\
+              SECRET_KEY=${{ secrets.SECRET_KEY }},\
+              CLOUD_VAR=true,\
+              GOOGLE_CLOUD_PROJECT=${{ secrets.PROJECT_ID }},\
+              AGENT_ENGINE_ID=${{ secrets.AGENT_ENGINE_ID }},\
+              MODEL_ARMOR_ENABLED=${{ secrets.MODEL_ARMOR_ENABLED }},\
+              MODEL_ARMOR_TEMPLATE_ID=${{ secrets.MODEL_ARMOR_TEMPLATE_ID }},\
+              MODEL_ARMOR_FAIL_CLOSED=${{ secrets.MODEL_ARMOR_FAIL_CLOSED }}" \
+            --allow-unauthenticated
