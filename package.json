@@ -1,7 +1,7 @@
 {
   "name": "mk-srv-agent-frontend",
   "version": "1.0.0",
-  "description": "MaxiKash Frontend with Tailwind CSS",
+  "description": "Agent Frontend with Tailwind CSS",
   "scripts": {
     "build:css": "tailwindcss -i ./app/static/css/input.css -o ./app/static/css/output.css --minify",
     "watch:css": "tailwindcss -i ./app/static/css/input.css -o ./app/static/css/output.css --watch"

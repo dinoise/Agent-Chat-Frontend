@@ -8,7 +8,7 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // Colores primarios de MaxiKash
+        // Colores primarios
         primary: {
           DEFAULT: '#0246b8', // azul principal
           dark: '#023894',    // azul más oscuro

@@ -20,7 +20,7 @@ errorlog = '-'
 loglevel = os.getenv('LOG_LEVEL', 'info')
 
 # Process naming
-proc_name = 'maxikash-agent-frontend'
+proc_name = 'agent-frontend'
 
 # Server mechanics
 daemon = False

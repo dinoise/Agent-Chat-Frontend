@@ -1,4 +1,4 @@
-# MaxiKash Agent Frontend
+# Agent Frontend
 
 API Flask para orquestación de agentes de IA conversacionales usando Google Cloud Vertex AI y Gemini. El proyecto gestiona sesiones de usuarios, streaming de respuestas en tiempo real y soporte multimodal (texto e imágenes).
 
